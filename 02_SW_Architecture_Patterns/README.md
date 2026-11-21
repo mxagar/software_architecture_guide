@@ -1389,52 +1389,31 @@ Further reading: [Service Discovery](https://developer.hashicorp.com/consul/docs
 
 ### Microservice Patterns: Exercise
 
-Scenario
-
-This exercise will challenge you to apply your knowledge of advanced microservices patterns to a complex, distributed system. You will analyze a potential system failure, a performance bottleneck, and a distributed transaction to propose a robust and resilient solution.
-The "FlyRight" Flight Booking Platform
-
-You are a lead architect for "FlyRight," a new online platform for booking flights. The platform is designed with a microservices architecture, with the following core services:
-
-    User Service: Manages user accounts and authentication.
-    Search Service: Searches for available flights and displays pricing information. This service integrates with external airline APIs.
-    Booking Service: Handles the actual process of reserving a seat on a flight.
-    Payment Service: Processes credit card payments. This service integrates with a third-party payment gateway.
-    Notification Service: Sends email and SMS confirmations to users after a successful booking.
-
-The services communicate with each other primarily via an API Gateway. As the platform grows, you need to ensure it is resilient, performant, and consistent.
-
-Resilience in Action
-
-Imagine a user is trying to book a flight, but the Payment Service is experiencing a partial outage and is responding very slowly. Without proper design, this could cause the Booking Service to wait indefinitely, consuming resources and eventually causing it to fail.
-
-How would you design the system to handle this? Describe at least two specific resilience patterns (e.g., Circuit Breaker, Bulkhead, Timeout) you would implement and explain how they would prevent a cascading failure across the system.
-
-Optimizing for Performance
-
-The Search Service is getting a lot of traffic, especially during peak hours. The external airline APIs it calls are sometimes slow to respond, leading to a poor user experience.
-
-What is one performance pattern you would apply to the Search Service to make it more responsive? Explain how this pattern would work to reduce latency for users.
-
-Ensuring Consistency
-
-A user successfully books a flight. This is a distributed transaction that involves multiple steps: reserving the seat in the Booking Service, processing the payment in the Payment Service, and sending a confirmation via the Notification Service.
-
-Explain the potential consistency problem if the payment succeeds but the notification fails. How would you design the system to handle this? Describe the Saga pattern and how you would apply it to ensure that the user's booking is eventually consistent and that a failed step can be handled appropriately.
-
-Solution
-
-Now that we've learned about some patterns to use to get the most out of microservices and mitigate common issues with them. Let's look at how you might have applied it to our problem scenario. First, resilience. This is an important thing to get right as failures are an expected part of life for a distributed system. What do you do in a partial outage, like in our example? We've got a few options that would help here. Circuit breakers. Monitor the payment service for responses, ensuring that not only do we get them, we get them within an acceptable time-out window. If we start to get more than a given amount, say 50%, throw the circuit open, meaning we immediately fail and wait until the payment service starts to respond appropriately before allowing a request to go through. Bulkheads. We can use connection polling to limit the number of attempts to call out the service at any given point. Additional requests fail fast. That means we're not starving our source services of resources while there's a partial degradation. Aggressive time-outs. Again, we're looking at preventing long-running queue requests. A simple solution to this is simply to have higher expectations. If we don't get a response within a smaller window than defaults, cancel it and consider it failed. Next up, performance. Can we do when services we depend on, but don't own, aren't keeping up? In this case, we can try a couple of tricks and maybe combine them. Aggressive caching of popular searches. Why make the same request multiple times, add load to the upstream, and most likely pay for the privilege? We can cache common queries by placing them in a key-value store like Redis or Valkey and ensure that they age out or are otherwise evicted using proper configuration, such as a hard time out and eviction policy to age out the least recently used keys. This will require some tuning and a good idea of what your upstream calls might contain, but is definitely doable. Speaking of, have a good idea of what your calls look like, you can sneakily fetch them in the background. This is commonly known as prefetching, and it will allow you to fetch information before it's requested and store it in a handy dandy key-value store for fast retrieval. Our last pattern is consistency and integrity. As we've learned, this can be difficult to manage without some well-thought-out structure for how and when your data is interacted with. In our case, we've got the following services interacting with data: the booking service, the payment service, and the notification service. We need to encapsulate these to ensure that the data doesn't change in unexpected ways, especially in a scenario where one service fails. In times like these, we get a lot of benefit from the Saga Pattern. Let's break it down. The booking service reserves a seat and flags that it's pending. The payment service receives the order details, processes the order, and notifies both the booking service and the notification service that it succeeded, or if it's failed, that the payment has failed. If the payment has succeeded, the booking service can then flag the order as completed and finalize it. If it failed, the booking service can perform a compensating transaction to roll it back. Likewise, the notification service might do nothing or send a failure notification on payment failure, depending on your implementation. It might also update some records indicating that it has notified the customer. The key is finding these natural seams where you can cut without creating a mess of cross-service database queries. 
-
-Microservice Best Practices: Resilience, Performance, and Consistency
-
-Distributed systems require careful handling to stay robust and responsive. Three main strategies help:
-
-    Resilience: Failures are normal. Use circuit breakers to stop requests to failing services and wait for recovery. Apply bulkheads to limit resource use, so failures do not spread. Set time-outs to fail fast and avoid system delays.
-    Performance: If dependent services are slow, improve efficiency by aggressively caching frequent data, such as common searches, in key-value stores. Use prefetching to gather needed data before demand, ensuring fast access for users.
-    Consistency & Integrity: Different services may interact with the same data. To keep information reliable, use the Saga Pattern: break big transactions into steps with compensation for failures. For example, in a booking system, update records and send notifications only after payment succeeds, rolling back changes if anything fails.
-
-Structuring these patterns effectively reduces risk and keeps services running smoothly.
+- **Scenario:** FlyRight is a growing flight-booking platform whose services communicate primarily through an API (Application Programming Interface) gateway.
+  - **User Service:** Accounts and authentication.
+  - **Search Service:** Flight availability and prices from external airline APIs.
+  - **Booking Service:** Seat reservations.
+  - **Payment Service:** Credit-card processing through a third-party payment gateway.
+  - **Notification Service:** Booking confirmations by email and SMS (Short Message Service).
+- **Resilience task:** Propose at least two patterns that prevent a slow, partially unavailable Payment Service from exhausting Booking Service resources and causing cascading failures.
+  - **Circuit breaker:** Track failed or timed-out payment calls and open the circuit when a configured threshold is exceeded, such as a 50% failure rate.
+    - Fail new calls immediately while open; after a cooldown, permit limited probes to check recovery.
+  - **Bulkhead:** Bound concurrent payment calls with an isolated connection or execution pool; reject excess work promptly so other operations retain capacity.
+  - **Timeout:** Limit how long a booking request waits, using a deadline appropriate to the operation rather than an overly permissive default.
+    - A timeout ends the caller's wait; it does not prove that the payment provider failed to process the charge.
+- **Performance task:** Reduce search latency when traffic peaks and external airline responses are slow.
+  - **Caching:** Reuse popular query results from a key-value store such as Redis or Valkey to reduce repeated upstream requests, load, and potential API charges.
+    - Configure expiration to bound staleness and an eviction policy such as LRU (Least Recently Used) to manage capacity; tune both to query characteristics.
+  - **Prefetching:** Fetch likely searches in the background and populate the cache before users request them.
+- **Consistency task:** Coordinate seat reservation, payment, and confirmation, including the case where payment succeeds but notification fails.
+  - **Saga:** A booking orchestrator coordinates local steps and compensating actions while services retain ownership of their data.
+    - Booking reserves a seat and marks the reservation pending.
+    - Payment processes the charge and communicates success or failure to Booking and Notification.
+    - On success, Booking finalizes the reservation and Notification sends confirmation, optionally recording delivery status.
+    - On payment failure, Booking releases the reservation through compensation; Notification may send a failure message or do nothing, depending on requirements.
+  - **Notification failure after successful payment:** The booking can be confirmed while delivery remains pending; track and retry notification rather than automatically undoing a valid paid booking.
+    - Compensation should follow business rules; if cancellation is required, explicitly coordinate seat release and any refund.
+  - Keep responsibilities and state changes clearly bounded to avoid unexpected updates and extensive database queries across services.
 
 ![Microservices Example: Resilience Measures](./assets/microservices_exercise_resilience_measures.png)
 
