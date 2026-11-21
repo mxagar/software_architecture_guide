@@ -1340,9 +1340,107 @@ Additional material:
 
 ### Microservice Patterns: Performance
 
+- **Service boundaries add network latency.** Local method calls become remote calls, and one database query may become several API (Application Programming Interface) requests; the overhead accumulates across a page's dependencies.
+  - Use performance monitoring and distributed tracing to identify bottlenecks and frequently executed paths before optimizing.
+- **Caching reuses sufficiently fresh results to avoid repeated database, network, or file-system work.** Choose placement and retention according to access patterns and acceptable staleness.
+  - **Layers:** CDN (Content Delivery Network) for static content, API gateway for reusable responses, service caches for expensive computations, and database caches for data access; Redis is one distributed-cache option.
+  - **Examples:** Infrequently changed profiles can tolerate longer retention; inventory needs shorter retention or additional validation; recommendations can refresh in the background before users request them.
+  - **Freshness strategies:** TTL (Time To Live), event-driven invalidation, and write-through updates.
+    - Profile changes may require invalidating copies across services; insufficient invalidation shows stale data, while excessive invalidation removes the performance benefit.
+- **Optimize database access and ownership.**
+  - **Connection pooling:** Reuse connections and control connection overhead.
+  - **Read replicas:** Offload read-heavy traffic from the primary database, reserving more capacity for writes.
+  - **Sharding:** Distribute data and load across partitions at the cost of more complex queries.
+  - Per-service storage allows specialized choices but complicates cross-service joins and consistency.
+  - Sharing a database can be an initial trade-off for tightly related access patterns, though it couples services; split storage when independent ownership or scaling justifies the cost.
+- **Move suitable downstream work off the synchronous response path using queues or event streams.**
+  - Example: An order triggers inventory updates, confirmation emails, and analytics concurrently, allowing an earlier response to the user.
+  - Reflect eventual consistency in the interface: order confirmation may appear before inventory changes finish propagating.
+- **Load balancing distributes requests among replicas; equal request counts do not guarantee equal work.**
+  - Consider traffic origins, replica and load-balancer locations, database proximity, current load, request cost, session affinity, and service health.
+  - Service discovery identifies available instances; routing and health checks steer requests away from unhealthy ones.
+  - Autoscaling adjusts capacity to demand, supported by monitoring and automated deployment pipelines.
+  - Canary rollouts offer controlled exposure to new versions but require operational setup.
+- **Gateway aggregation reduces client round trips.** A gateway can call several backend services and combine results into one response for mobile, browser, or service clients.
+  - Example: Replace five mobile API calls with one screen-specific response, reducing network round trips and potentially battery usage.
+  - **Rate limiting:** Protect backend capacity using policies appropriate to user tiers and request types.
+    - Premium users may receive higher limits; critical emergency operations may receive explicit exceptions.
+- **Balance acceptable latency against the benefits of decomposition.** Network topology, data locality, and asynchronous processing require deliberate design; some performance cost may be acceptable for team autonomy, independent deployment, and scaling.
+
+![Microservices Latency](./assets/microservices_latency.png)
+
+![Caching](./assets/caching.png)
+
+![Cache Layers](./assets/cache_layers.png)
+
+![Database Optimization](./assets/database_optimization.png)
+
+![Asynchronous Communication](./assets/asynchronous_communication.png)
+
+![Load Balancing](./assets/load_balancing.png)
+
+![Modern Service Discovery](./assets/modern_service_discovery.png)
+
+![API Gateway](./assets/api_gateway.png)
+
+![API Gateway Rate Limiting](./assets/api_gateway_rate_limiting.png)
+
+Further reading: [Service Discovery](https://developer.hashicorp.com/consul/docs/use-case/service-discovery)
 
 ### Microservice Patterns: Exercise
 
+Scenario
+
+This exercise will challenge you to apply your knowledge of advanced microservices patterns to a complex, distributed system. You will analyze a potential system failure, a performance bottleneck, and a distributed transaction to propose a robust and resilient solution.
+The "FlyRight" Flight Booking Platform
+
+You are a lead architect for "FlyRight," a new online platform for booking flights. The platform is designed with a microservices architecture, with the following core services:
+
+    User Service: Manages user accounts and authentication.
+    Search Service: Searches for available flights and displays pricing information. This service integrates with external airline APIs.
+    Booking Service: Handles the actual process of reserving a seat on a flight.
+    Payment Service: Processes credit card payments. This service integrates with a third-party payment gateway.
+    Notification Service: Sends email and SMS confirmations to users after a successful booking.
+
+The services communicate with each other primarily via an API Gateway. As the platform grows, you need to ensure it is resilient, performant, and consistent.
+
+Resilience in Action
+
+Imagine a user is trying to book a flight, but the Payment Service is experiencing a partial outage and is responding very slowly. Without proper design, this could cause the Booking Service to wait indefinitely, consuming resources and eventually causing it to fail.
+
+How would you design the system to handle this? Describe at least two specific resilience patterns (e.g., Circuit Breaker, Bulkhead, Timeout) you would implement and explain how they would prevent a cascading failure across the system.
+
+Optimizing for Performance
+
+The Search Service is getting a lot of traffic, especially during peak hours. The external airline APIs it calls are sometimes slow to respond, leading to a poor user experience.
+
+What is one performance pattern you would apply to the Search Service to make it more responsive? Explain how this pattern would work to reduce latency for users.
+
+Ensuring Consistency
+
+A user successfully books a flight. This is a distributed transaction that involves multiple steps: reserving the seat in the Booking Service, processing the payment in the Payment Service, and sending a confirmation via the Notification Service.
+
+Explain the potential consistency problem if the payment succeeds but the notification fails. How would you design the system to handle this? Describe the Saga pattern and how you would apply it to ensure that the user's booking is eventually consistent and that a failed step can be handled appropriately.
+
+Solution
+
+Now that we've learned about some patterns to use to get the most out of microservices and mitigate common issues with them. Let's look at how you might have applied it to our problem scenario. First, resilience. This is an important thing to get right as failures are an expected part of life for a distributed system. What do you do in a partial outage, like in our example? We've got a few options that would help here. Circuit breakers. Monitor the payment service for responses, ensuring that not only do we get them, we get them within an acceptable time-out window. If we start to get more than a given amount, say 50%, throw the circuit open, meaning we immediately fail and wait until the payment service starts to respond appropriately before allowing a request to go through. Bulkheads. We can use connection polling to limit the number of attempts to call out the service at any given point. Additional requests fail fast. That means we're not starving our source services of resources while there's a partial degradation. Aggressive time-outs. Again, we're looking at preventing long-running queue requests. A simple solution to this is simply to have higher expectations. If we don't get a response within a smaller window than defaults, cancel it and consider it failed. Next up, performance. Can we do when services we depend on, but don't own, aren't keeping up? In this case, we can try a couple of tricks and maybe combine them. Aggressive caching of popular searches. Why make the same request multiple times, add load to the upstream, and most likely pay for the privilege? We can cache common queries by placing them in a key-value store like Redis or Valkey and ensure that they age out or are otherwise evicted using proper configuration, such as a hard time out and eviction policy to age out the least recently used keys. This will require some tuning and a good idea of what your upstream calls might contain, but is definitely doable. Speaking of, have a good idea of what your calls look like, you can sneakily fetch them in the background. This is commonly known as prefetching, and it will allow you to fetch information before it's requested and store it in a handy dandy key-value store for fast retrieval. Our last pattern is consistency and integrity. As we've learned, this can be difficult to manage without some well-thought-out structure for how and when your data is interacted with. In our case, we've got the following services interacting with data: the booking service, the payment service, and the notification service. We need to encapsulate these to ensure that the data doesn't change in unexpected ways, especially in a scenario where one service fails. In times like these, we get a lot of benefit from the Saga Pattern. Let's break it down. The booking service reserves a seat and flags that it's pending. The payment service receives the order details, processes the order, and notifies both the booking service and the notification service that it succeeded, or if it's failed, that the payment has failed. If the payment has succeeded, the booking service can then flag the order as completed and finalize it. If it failed, the booking service can perform a compensating transaction to roll it back. Likewise, the notification service might do nothing or send a failure notification on payment failure, depending on your implementation. It might also update some records indicating that it has notified the customer. The key is finding these natural seams where you can cut without creating a mess of cross-service database queries. 
+
+Microservice Best Practices: Resilience, Performance, and Consistency
+
+Distributed systems require careful handling to stay robust and responsive. Three main strategies help:
+
+    Resilience: Failures are normal. Use circuit breakers to stop requests to failing services and wait for recovery. Apply bulkheads to limit resource use, so failures do not spread. Set time-outs to fail fast and avoid system delays.
+    Performance: If dependent services are slow, improve efficiency by aggressively caching frequent data, such as common searches, in key-value stores. Use prefetching to gather needed data before demand, ensuring fast access for users.
+    Consistency & Integrity: Different services may interact with the same data. To keep information reliable, use the Saga Pattern: break big transactions into steps with compensation for failures. For example, in a booking system, update records and send notifications only after payment succeeds, rolling back changes if anything fails.
+
+Structuring these patterns effectively reduces risk and keeps services running smoothly.
+
+![Microservices Example: Resilience Measures](./assets/microservices_exercise_resilience_measures.png)
+
+![Microservices Example: Performance Measures](./assets/microservices_exercise_performance_measures.png)
+
+![Microservices Example: Consistency Measures](./assets/microservices_exercise_consistency_measures_saga.png)
 
 ## Cloud-Native Architectural Patterns
 
