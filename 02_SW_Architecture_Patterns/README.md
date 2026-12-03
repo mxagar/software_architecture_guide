@@ -49,6 +49,9 @@ Table of contents:
     - [Microservice Patterns: Performance](#microservice-patterns-performance)
     - [Microservice Patterns: Exercise](#microservice-patterns-exercise)
   - [Cloud-Native Architectural Patterns](#cloud-native-architectural-patterns)
+    - [Cloud-Native Fundamentals](#cloud-native-fundamentals)
+    - [Events in the Cloud](#events-in-the-cloud)
+    - [The 12 Factors](#the-12-factors)
   - [Data and AI Architecture Patterns](#data-and-ai-architecture-patterns)
   - [Distributed Architecture Patterns](#distributed-architecture-patterns)
   - [Project: Real-Time Financial Fraud Detection -- Solution Design](#project-real-time-financial-fraud-detection----solution-design)
@@ -1422,6 +1425,188 @@ Further reading: [Service Discovery](https://developer.hashicorp.com/consul/docs
 ![Microservices Example: Consistency Measures](./assets/microservices_exercise_consistency_measures_saga.png)
 
 ## Cloud-Native Architectural Patterns
+
+### Cloud-Native Fundamentals
+
+- **Cloud-native architecture deliberately uses cloud capabilities:** elastic scalability, distributed compute, storage and networking, managed services, and consumption-based pricing.
+  - Splitting an application into microservices, using containers, or moving it to cloud virtual machines does not establish these design qualities by itself.
+  - Microservices can also run on premises when the team has the technical capacity and accepts the operational risks.
+- **Treat infrastructure as ephemeral and failures as expected.** Replaceable server instances can come and go while the application continues operating.
+- **Avoid the distributed monolith:** Separately deployed services remain tightly coupled, such as a synchronous chain `A → B → C → D` whose entire request depends on every link.
+  - A slow or failed dependency can disrupt the whole request, adding network latency, partial failures, and distributed debugging to the original coupling.
+  - Aim for services that scale independently, degrade gracefully, and evolve without coordinated releases.
+- **Combine complementary practices to support those goals.**
+  - **Event-driven architecture:** Loosely couple services through events where appropriate.
+  - **Twelve-Factor principles:** Guide application design and operation in cloud environments.
+  - **Cloud-native patterns:** Address resilience, scaling, and cost efficiency using the platform's capabilities.
+  - Microservices provide component boundaries; these practices help the resulting system operate effectively on distributed infrastructure.
+
+### Events in the Cloud
+
+- **Understand delivery guarantees before choosing messaging infrastructure.**
+  - **At-most-once:** A message is delivered once or not at all; suitable for logs or metrics only when loss is acceptable.
+  - **At-least-once:** Delivery may repeat, so consumers must tolerate duplicates; retention, retry, and failure-handling policies still matter.
+  - **Exactly-once:** Guarantees have a defined scope and conditions; broker deduplication does not automatically ensure a business side effect occurs exactly once.
+- **Make event handlers idempotent:** Reprocessing the same event must have the same business effect as processing it once, accommodating retries, delays, and duplicate delivery.
+  - Check whether the intended change already exists before applying it.
+  - Compare versions or timestamps to reject stale updates where appropriate.
+  - Record processed message identifiers in an event or transaction log and ignore repeats.
+  - Generate deterministic output keys or hashes so repeats target the same result.
+  - Coordinate checks and writes atomically where needed to avoid concurrent duplicates bypassing the check.
+- **Match the managed service to its messaging role.**
+  - **Queues:** Distribute background jobs among workers that claim and process messages.
+  - **Publish-subscribe:** Fan out one published event to multiple interested subscribers, similar to the observer pattern.
+  - **Event routing or buses:** Filter, optionally transform, and forward events according to rules or content; their primary role is routing rather than permanent historical storage.
+  - **Streams:** Ingest continuous, high-throughput analytics, telemetry, or IoT (Internet of Things) data; retained events can be replayed within the retention window.
+  - **Event processing:** Runs the computation triggered by a message; communication infrastructure transports events while functions or processing jobs act on them.
+- **AWS (Amazon Web Services) examples:**
+  - **SNS (Simple Notification Service):** Publish-subscribe fan-out, such as distributing `OrderPlaced` to billing, shipping, and analytics.
+  - **SQS (Simple Queue Service):** Queue-based work distribution for asynchronous tasks.
+  - **EventBridge:** Event routing between producers and targets.
+  - **Kinesis Data Streams:** Continuous data-stream ingestion and consumption.
+  - **DLQ (Dead-Letter Queue):** Configure a redrive policy to isolate repeatedly unsuccessful messages after a receive-attempt threshold.
+    - Inspect failures and configure alerts or remediation; a DLQ provides visibility only when it is monitored ([SQS reference](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html)).
+- **Azure examples:** Event Grid and Event Hubs support at-least-once delivery, but serve different workloads ([comparison](https://learn.microsoft.com/en-us/azure/service-bus-messaging/compare-messaging-services)).
+  - **Service Bus:** Brokered messaging through queues and publish-subscribe topics.
+  - **Event Grid:** Publish-subscribe routing for discrete events, such as a file upload, delivered to handlers such as Azure Functions.
+  - **Event Hubs:** High-throughput stream ingestion feeding processing pipelines and analytics jobs.
+- **GCP (Google Cloud Platform) examples:**
+  - **Pub/Sub:** Publish-subscribe messaging that decouples event producers from subscribers.
+  - **Cloud Tasks:** Queue-based delivery of work to a specified handler, with control over execution timing ([comparison](https://docs.cloud.google.com/pubsub/docs/choosing-pubsub-or-cloud-tasks)).
+  - **Dataflow:** Managed batch and streaming data processing; this is a computation service rather than a message broker ([reference](https://cloud.google.com/products/dataflow)).
+- **Serverless event processing:** AWS Lambda, Azure Functions, and Google Cloud Run functions run code on demand and scale within platform limits.
+  - Google's offering was formerly called Cloud Functions ([reference](https://docs.cloud.google.com/run/docs/functions/comparison)).
+  - Consumption billing can reduce idle-capacity costs, especially for intermittent workloads; costs depend on execution duration, resources, requests, and associated services.
+    - The lesson's comparison of 1 million events costing $15–$20 versus a $500 virtual machine is illustrative, not a general pricing guarantee.
+  - Cold starts add initialization latency that varies by runtime and configuration; the lesson's 1–5 seconds is an example rather than a universal range.
+  - Warm capacity or provisioned concurrency can reduce startup delays for latency-sensitive workloads, at additional cost ([Lambda pricing](https://aws.amazon.com/lambda/pricing/)).
+- **Account for cloud-scale constraints and observability.**
+  - Cross-region propagation supports disaster recovery but adds transfer costs, latency, and consistency challenges.
+  - Design around message-size, retention, execution-duration, and scaling limits; higher limits may require different configurations, tiers, or architectures.
+  - Instrument event paths with distributed tracing and correlation identifiers to follow work across services.
+    - Examples include AWS X-Ray, Azure Application Insights, and Google Cloud Trace; useful traces require instrumentation across participating components.
+
+![Amazon SNS and SQS: Publish/Subscribe and Queues](./assets/amazon_sns_sqs_pupsub_queues.png)
+
+![Dead Letter Queue = DLQ](./assets/dead_letter_queue_dlq.png)
+
+![Azure Events](./assets/azure_events.png)
+
+Further reading:
+
+- [AWS EventBridge](https://aws.amazon.com/eventbridge/)
+- [AWS SQS](https://aws.amazon.com/sqs/)
+- [AWS SNS](https://aws.amazon.com/sns/)
+- [Azure Event Service Comparison](https://learn.microsoft.com/en-us/azure/service-bus-messaging/compare-messaging-services)
+- [Google Pub/Sub](https://cloud.google.com/pubsub/docs/overview)
+- [Google Cloud Tasks](https://cloud.google.com/tasks/docs/dual-overview)
+- [Google Dataflow](https://cloud.google.com/dataflow/docs/overview)
+
+### The 12 Factors
+
+The Twelve-Factor App methodology guides portable, scalable applications and repeatable cloud operations. Its principles support continuous delivery and recovery; they do not guarantee these outcomes automatically.
+
+#### 1. Codebase
+
+- Track one application codebase in version control, such as Git, and use it as the source for multiple deployments, including development, testing, and production.
+
+![12 Factors: Factor 1](./assets/12_factors_factor_01.png)
+
+#### 2. Dependencies
+
+- Explicitly declare and isolate dependencies rather than relying on implicitly installed system packages or external tools.
+  - Use ecosystem tooling and manifests, such as RubyGems for Ruby or pip with a maintained `requirements.txt` for Python.
+
+![12 Factors: Factor 2](./assets/12_factors_factor_02.png)
+
+#### 3. Config
+
+- Supply deployment-specific configuration through environment variables, including database connection details, API (Application Programming Interface) keys, and feature flags.
+  - Hard-coded values or configuration files baked into a container image require rebuilding when those values change.
+  - Reuse the same build across environments; CI/CD (Continuous Integration/Continuous Delivery) supplies each deployment's configuration.
+  - Changing an environment variable may require a new release and process restart, but not a code rebuild.
+
+![12 Factors: Factor 3](./assets/12_factors_factor_03.png)
+
+#### 4. Backing Services
+
+- Treat databases, message queues, caches, and email services as attached resources identified through configuration.
+  - Examples include PostgreSQL, RabbitMQ, and Redis; the application should not depend on whether a compatible resource is locally or externally managed.
+  - Failover or replacement can use updated connection details without code changes when interfaces and semantics remain compatible.
+  - Switching technologies, such as PostgreSQL to MySQL or RabbitMQ to SQS (Simple Queue Service), may still require adapters or application changes ([official explanation](https://12factor.net/backing-services)).
+
+![12 Factors: Factor 4](./assets/12_factors_factor_04.png)
+
+#### 5. Build, Release, Run
+
+- Separate three stages: build executable artifacts and dependencies, combine the build with configuration to create a release, then run that release.
+  - Keep deployed code and releases immutable; changes go through the build and release process rather than editing a running application ([official explanation](https://12factor.net/build-release-run)).
+
+![12 Factors: Factor 5](./assets/12_factors_factor_05.png)
+
+#### 6. Processes
+
+- Run the application as stateless processes, keeping persistent data and sessions in backing services rather than process memory or local disk.
+  - Local files, such as those in `/tmp`, may be used for disposable temporary work.
+  - Do not assume successive requests reach the same instance; replaceable instances support load balancing and horizontal scaling without losing user data.
+  - Autoscaling can use CPU (Central Processing Unit) or memory utilization as signals.
+
+![12 Factors: Factor 6](./assets/12_factors_factor_06.png)
+
+#### 7. Port Binding
+
+- Export the application's service by listening on a port, with its server included as a declared dependency.
+  - Example: A Python application served by Uvicorn, rather than relying on application code embedded in an external web-server installation, as with Apache's mod_php model.
+
+![12 Factors: Factor 7](./assets/12_factors_factor_07.png)
+
+#### 8. Concurrency
+
+- Scale independently by process type, such as web request handlers and background data-processing workers.
+  - This avoids forcing unrelated workloads to scale together; threads or other concurrency techniques inside each process remain implementation choices.
+
+![12 Factors: Factor 8](./assets/12_factors_factor_08.png)
+
+#### 9. Disposability
+
+- Start quickly and shut down gracefully to support scaling, deployments, host maintenance, and interruptible-instance termination.
+  - On `SIGTERM` (termination signal), finish or safely hand off active work, close connections, and exit within the platform's shutdown window.
+  - The lesson's 30-second notice is illustrative; actual deadlines vary, and abrupt failures must also be considered.
+
+![12 Factors: Factor 9](./assets/12_factors_factor_09.png)
+
+#### 10. Dev/Prod Parity
+
+- Keep development, staging, and production as similar as practical, including services, runtime architecture, and database schemas.
+  - Data volume is harder to reproduce: reindexing at 100 times the development dataset may expose production-only problems.
+  - Reducing differences still improves debugging even when exact parity is impractical.
+
+![12 Factors: Factor 10](./assets/12_factors_factor_10.png)
+
+#### 11. Logs
+
+- Emit logs as event streams to standard output (`stdout`); let the execution environment collect, aggregate, store, and rotate them.
+  - Central platforms such as CloudWatch, Datadog, or ELK (Elasticsearch, Logstash, Kibana) support querying and alerts.
+  - Structured JSON (JavaScript Object Notation) logs and correlation identifiers help follow requests across services.
+
+![12 Factors: Factor 11](./assets/12_factors_factor_11.png)
+
+#### 12. Admin Processes
+
+- Run database migrations, cleanup, record merges, and other maintenance as one-off processes using the same release, configuration, and dependency environment as the application.
+  - Ship administrative code with application code so maintenance remains synchronized with the deployed version.
+  - The lesson recommends restricted access and private, on-demand execution rather than unrestricted laptop access to production databases.
+  - Separating privileged maintenance from user-facing operations reduces exposure; the factor itself does not prohibit properly secured admin panels ([official explanation](https://12factor.net/admin-processes)).
+
+![12 Factors: Factor 12](./assets/12_factors_factor_12.png)
+
+Further reading:
+
+- [The Twelve-Factor App](https://12factor.net/)
+- [Amazon CloudWatch Logs](https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/WhatIsCloudWatchLogs.html)
+- [Datadog Log Management](https://docs.datadoghq.com/logs/)
+- [Elastic Logging](https://www.elastic.co/docs/deploy-manage/monitor/logging-configuration)
+- [SIGTERM and Other Program Termination Signals](https://www.gnu.org/software/libc/manual/html_node/Termination-Signals.html)
 
 ## Data and AI Architecture Patterns
 
