@@ -52,6 +52,21 @@ Table of contents:
     - [Cloud-Native Fundamentals](#cloud-native-fundamentals)
     - [Events in the Cloud](#events-in-the-cloud)
     - [The 12 Factors](#the-12-factors)
+      - [1. Codebase](#1-codebase)
+      - [2. Dependencies](#2-dependencies)
+      - [3. Config](#3-config)
+      - [4. Backing Services](#4-backing-services)
+      - [5. Build, Release, Run](#5-build-release-run)
+      - [6. Processes](#6-processes)
+      - [7. Port Binding](#7-port-binding)
+      - [8. Concurrency](#8-concurrency)
+      - [9. Disposability](#9-disposability)
+      - [10. Dev/Prod Parity](#10-devprod-parity)
+      - [11. Logs](#11-logs)
+      - [12. Admin Processes](#12-admin-processes)
+    - [Exercise: Cloud Native Concepts](#exercise-cloud-native-concepts)
+    - [Scaling in the Cloud](#scaling-in-the-cloud)
+    - [Exercise: Scaling in the Cloud](#exercise-scaling-in-the-cloud)
   - [Data and AI Architecture Patterns](#data-and-ai-architecture-patterns)
   - [Distributed Architecture Patterns](#distributed-architecture-patterns)
   - [Project: Real-Time Financial Fraud Detection -- Solution Design](#project-real-time-financial-fraud-detection----solution-design)
@@ -1607,6 +1622,85 @@ Further reading:
 - [Datadog Log Management](https://docs.datadoghq.com/logs/)
 - [Elastic Logging](https://www.elastic.co/docs/deploy-manage/monitor/logging-configuration)
 - [SIGTERM and Other Program Termination Signals](https://www.gnu.org/software/libc/manual/html_node/Termination-Signals.html)
+
+### Exercise: Cloud Native Concepts
+
+- **Task:** Explain how microservices and EDA (Event-Driven Architecture) support cloud-native applications, then describe three relevant Twelve-Factor principles.
+- **Microservices:** Decompose an application into focused services whose teams independently develop, deploy, and own their technology stacks and data.
+  - Containers and managed cloud deployments support these boundaries, allowing services to scale separately and helping contain failures.
+- **EDA:** Decouple publishers from subscribers so components communicate through events and process them independently.
+  - Managed event services simplify messaging, support scaling consumers according to event load, and provide resilient infrastructure.
+- **Three Twelve-Factor examples:**
+  - **Factor 3 — Config:** Supply configuration through the environment so the same code and container build can be deployed across environments with different settings.
+  - **Factor 6 — Processes:** Run stateless processes, keeping persistent data in backing services rather than individual instances.
+    - Any healthy, initialized replica can handle requests, supporting horizontal scaling and replacement without relying on instance-local state.
+  - **Factor 7 — Port Binding:** Expose the service through its own listening port, supporting portable container deployment and routing without depending on an externally installed application web server.
+
+![Microservices and Cloud](./assets/microservices_cloud.png)
+
+![Event-Driven Architecture and Cloud](./assets/event_driven_cloud.png)
+
+### Scaling in the Cloud
+
+- **Scale to handle unpredictable demand efficiently, balancing capacity, response times, and cost.** Different tiers need different strategies.
+- **Vertical scaling:** Increase an instance's CPU (Central Processing Unit) capacity or RAM (Random Access Memory).
+  - Resizing may require downtime; multiple replicas can help maintain availability while individual instances are resized.
+- **Horizontal scaling:** Add instances, particularly for stateless services that can serve requests interchangeably.
+  - Cloud provisioning makes it practical to adjust instance counts with demand.
+  - Multiple healthy replicas can continue serving traffic after one fails, provided routing and remaining capacity support it; fault tolerance is not automatic.
+- **Load balancers distribute requests across service replicas.**
+  - **Round-robin:** Rotate requests among instances; suitable when capacity and request costs are similar.
+  - **Least connections:** Prefer instances with fewer active connections, which can help when workloads or processing speeds vary.
+  - **Health checks:** Exclude unhealthy instances from routing; combine this with the selected balancing algorithm.
+- **Database scaling:** Additional service replicas can expose a shared database as the next bottleneck.
+  - **Read replicas:** Keep writes on the primary and direct suitable queries, such as product searches, reports, or order-history views, to read-only copies.
+    - Asynchronous replication can return stale data; lag varies with load and replication conditions.
+    - Route reads requiring the latest committed data to the primary rather than relying on replica freshness.
+  - **Caching:** Reduce database queries by keeping frequently accessed data in memory, using systems such as Redis or Memcached.
+    - Candidates include product catalogs, preferences, and session data, subject to their freshness requirements.
+- **Background-job scaling:** Use queues and worker pools for long-running work that should not block an interactive request.
+  - Video-encoding example: The upload service queues job details; workers retrieve jobs and convert videos into required formats, potentially taking minutes.
+  - The queue buffers demand spikes while workers scale out during busy periods and scale in when demand falls.
+- **Autoscaling:** Define policies using workload-relevant metrics, such as CPU utilization, queue depth, or response time.
+  - A growing encoding backlog can trigger more workers; lower nighttime API (Application Programming Interface) traffic can allow fewer service replicas.
+  - Scaling too aggressively wastes money; scaling too conservatively causes delays.
+  - CPU alone may be misleading for I/O (Input/Output)-bound services, so choose signals that reflect the actual bottleneck.
+- **Align spending with demand:** Variable capacity can serve more customers at peaks and reduce idle costs during quiet periods, compared with provisioning peak capacity around the clock.
+  - Combine load-balanced stateless services, replica-backed and cached database reads, and queue-driven workers according to each tier's role.
+
+![Vertical vs Horizontal Scaling](./assets/vertical_vs_horizontal.png)
+
+![Load Balancers](./assets/load_balancers.png)
+
+![Database Scaling: Read Replicas](./assets/db_read_replicas.png)
+
+![Caching for Scaling](./assets/caching_for_scaling.png)
+
+![Autoscaling](./assets/autoscaling.png)
+
+### Exercise: Scaling in the Cloud
+
+- **Task:** Compare horizontal and vertical scaling, explain why stateless cloud-native services often favor horizontal scaling, and describe how a load balancer or reverse proxy routes traffic to replicas.
+- **Scaling approaches:**
+  - **Horizontal:** Add service replicas and distribute requests among them; stateless instances can handle requests interchangeably without depending on data held by a particular replica.
+  - **Vertical:** Increase the CPU (Central Processing Unit) and memory resources of an individual instance.
+- **Traffic distribution:** A load balancer provides an entry point and selects a backend using configured routing rules so the added replicas receive work.
+  - **Round-robin:** Give each backend a turn; a simple, common strategy when instance capacity and request costs are comparable.
+  - More replicas alone do not ensure efficient utilization; routing must distribute incoming work appropriately.
+- **If the database becomes the bottleneck, scale that tier separately.**
+  - **Read replicas:** Send writes to the primary and suitable read queries to replicas, reducing the primary's load.
+  - **Sharding:** Partition data across database instances when the engine supports it, distributing storage and processing work further.
+  - **Caching:** Serve common requests from frequently accessed data stored close to the application, avoiding database access.
+    - The cache may run within the application or in a sidecar container.
+- **Example: An asynchronous video-encoding pipeline.**
+  - An Upload Service accepts a video and stores the source in object/blob storage.
+  - A Work Queue signals that an encoding job is ready.
+  - Multiple Encoder Service workers consume jobs and produce transcoded videos, allowing processing capacity to scale independently.
+  - Workers store results in output object/blob storage and signal completion through a separate Work Complete Queue.
+
+![Database Scaling](./assets/database_scaling.png)
+
+![Architecture for Video Encoding Application](./assets/achitecture_video_encoding.png)
 
 ## Data and AI Architecture Patterns
 
