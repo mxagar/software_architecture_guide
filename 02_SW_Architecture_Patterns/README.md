@@ -67,6 +67,10 @@ Table of contents:
     - [Exercise: Cloud Native Concepts](#exercise-cloud-native-concepts)
     - [Scaling in the Cloud](#scaling-in-the-cloud)
     - [Exercise: Scaling in the Cloud](#exercise-scaling-in-the-cloud)
+    - [Resilience in the Cloud](#resilience-in-the-cloud)
+    - [Exercise: Resilience in the Cloud](#exercise-resilience-in-the-cloud)
+    - [Cost-Efficiency in the Cloud](#cost-efficiency-in-the-cloud)
+    - [Exercise: Cost-Efficiency in the Cloud](#exercise-cost-efficiency-in-the-cloud)
   - [Data and AI Architecture Patterns](#data-and-ai-architecture-patterns)
   - [Distributed Architecture Patterns](#distributed-architecture-patterns)
   - [Project: Real-Time Financial Fraud Detection -- Solution Design](#project-real-time-financial-fraud-detection----solution-design)
@@ -1701,6 +1705,133 @@ Further reading:
 ![Database Scaling](./assets/database_scaling.png)
 
 ![Architecture for Video Encoding Application](./assets/achitecture_video_encoding.png)
+
+### Resilience in the Cloud
+
+- **Resilience means handling failures gracefully:** Networks, service instances, data centers, and regions can fail despite preventive measures.
+- **Circuit breakers contain cascading failures.** Open the circuit after excessive dependency failures so callers fail fast or use a fallback rather than repeatedly waiting for timeouts.
+  - Messaging example: Queue notifications for later or continue message routing without them when the Notification Service fails.
+  - After a cooldown, permit limited test requests; close the circuit on recovery or reopen it if failures continue.
+- **Retries with exponential backoff handle transient network problems and brief overloads.** Increase the waiting interval after successive failures to give the dependency time to recover.
+  - Add random jitter so clients do not retry in synchronized waves, creating the thundering herd problem and worsening overload.
+- **Health probes support instance recovery and traffic management.**
+  - **Liveness:** Detect an instance unable to make progress where restarting may help; repeated failures can trigger a container restart.
+  - **Readiness:** Check whether the instance can serve requests; failure removes it from service traffic without inherently restarting it.
+    - Message-routing readiness may depend on loaded routing tables and required broker connections.
+    - Chat-history readiness may depend on usable database access, initialized schema, and any required cache warmup.
+  - A shared broker or database outage alone is usually a poor liveness criterion: restarting every dependent instance may amplify the outage rather than fix it ([Kubernetes guidance](https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/)).
+- **Multi-region deployment addresses outages too large for instance restarts to solve.** Place services and replicated data in geographically separated regions.
+  - **Active-passive:** A primary region serves traffic while another remains on standby; the lesson uses a hot standby with replicated chat history.
+    - Failover redirects traffic to the secondary; asynchronous replication may leave it behind the primary.
+  - **Active-active:** Multiple regions serve traffic, improving utilization but complicating synchronization and consistency.
+    - Concurrent updates to the same chat room need conflict-handling rules.
+    - Despite the image's "Standby" label, both regions are serving regions in this model.
+  - Choose the model according to availability needs and operational complexity rather than assuming active-active is always preferable.
+- **Global traffic management directs users to healthy regional endpoints.** Health checks can trigger failover or select a suitable nearby region.
+  - Examples include Cloudflare and Google Cloud's global load balancing; implementations may use DNS (Domain Name System) steering or proxy-based routing rather than the same mechanism.
+  - Design for stateless application instances, appropriate replication, and cross-region latency; failover is not necessarily instantaneous or seamless.
+  - A chat interface may show a temporary loading state while clients reconnect or requests retry.
+- **Layer the patterns:** Circuit breakers limit dependency failures, backoff handles transient faults, probes support local recovery, and regional redundancy covers wider outages.
+  - Managed cloud services simplify implementation, but resilience still adds complexity, latency, and cost that must be justified by the impact of downtime.
+
+![Circuit Breaker Pattern](./assets/circuit_breaker.png)
+
+![Retry with Exponential Backoff](./assets/retry_exponential_backoff.png)
+
+![Health Checks](./assets/health_checks_resilience.png)
+
+![Multi-Region Architecture](./assets/multi_region_architecture.png)
+
+![Global Traffic Management](./assets/global_traffic_management.png)
+
+Additional material: [Implementing Health Checks in Kubernetes](https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/)
+
+### Exercise: Resilience in the Cloud
+
+- **Scenario:** Design a global, real-time chat backend for millions of concurrent users, where message loss, delays, and outages undermine trust.
+  - **User Presence Service:** Broadcasts online/offline status.
+  - **Message Routing Service:** Delivers messages between users.
+  - **Chat History Service:** Stores and retrieves conversations.
+  - **Notification Service:** Sends push notifications when recipients are offline.
+  - **Media Upload Service:** Uploads and stores shared images, videos, and files.
+  - Services primarily use EDA (Event-Driven Architecture) through a high-throughput broker for work such as history persistence and notifications.
+  - Critical interactions may remain synchronous API (Application Programming Interface) calls, such as Presence querying authentication.
+- **Task 1 — Protect Routing-to-Notification interactions.** Choose two patterns: retry with exponential backoff, circuit breaker, or fallback.
+  - For each, explain its behavior in this interaction, the failures it addresses, and where it belongs, such as the routing client's library or a service mesh.
+  - Show how temporary problems can be handled without degrading the overall messaging experience.
+- **Task 2 — Automate instance recovery.** Define liveness and readiness probes separately for Routing and Chat History.
+  - **Liveness:** Specify an instance-local failure that warrants restarting the process.
+  - **Readiness:** Specify what must be initialized and available before accepting traffic; explain why the two services need different checks.
+  - Relate the probes to platform-managed lifecycle and traffic routing.
+- **Provided solution discussion: Regional resilience and a unified public endpoint.** This addresses broader deployment concerns rather than directly answering the two tasks above.
+  - **Regional deployments:** Start with at least two regions, such as the US and EU (European Union); APAC (Asia-Pacific) or additional standby regions can extend coverage.
+    - Deploy complete application stacks so a regional outage does not remove all serving capacity.
+    - Users moving between regions must retain access to their chat history.
+  - **Active-passive data replication:** The lesson favors a single active writer to simplify ordering and avoid concurrent multi-region write conflicts.
+    - Cross-region access adds latency; replication alone does not guarantee ordering, duplicate prevention, or loss-free failover, which require explicit application and data-store guarantees.
+  - **Anycast front door:** DNS (Domain Name System) resolves the public hostname to an IP (Internet Protocol) address advertised from multiple PoPs (Points of Presence) using BGP (Border Gateway Protocol).
+    - Internet routing determines the ingress PoP by network paths, not necessarily geographic proximity ([Cloudflare reference](https://developers.cloudflare.com/reference-architecture/architectures/cdn/)).
+    - A global proxy can then choose a healthy backend with capacity and carry traffic across its provider network; exact behavior depends on the product ([Google Cloud reference](https://docs.cloud.google.com/load-balancing/docs/https)).
+    - This separates a stable public address from regional backends, avoiding region-specific user URLs and supporting failover.
+  - **Alternative:** Return different regional addresses through DNS steering; this is valid but adds endpoint and failover management, especially as services and internal load balancers change.
+
+![Multiple Regions and Anycast DNS Routing](./assets/multiple_regions_anycast_dns_routing.png)
+
+### Cost-Efficiency in the Cloud
+
+- **Choose a pricing model that matches the workload rather than paying for unnecessary flexibility.** Analyze actual usage before committing.
+  - **Predictable baseline:** Reserved instances or committed-use discounts can reduce costs for capacity needed continuously, such as five image-processing instances running around the clock.
+    - Examples include AWS (Amazon Web Services) Reserved Instances, Google Cloud committed use discounts, and Azure reserved virtual-machine instances.
+    - Commitments commonly span one or three years; lower prices come with the risk of paying for unused capacity if demand or business direction changes.
+  - **Spiky event-driven demand:** FaaS (Function as a Service), such as AWS Lambda or Azure Functions, can reduce idle-compute spending.
+    - Image-processing example: An upload creates a queued job; a function processes it and terminates. More functions can run concurrently during bursts, within platform limits.
+    - Queues such as SQS (Simple Queue Service) or Google Cloud Pub/Sub decouple uploads from processing; reliable completion still requires appropriate delivery, retry, and failure handling.
+    - No invocations can mean no execution charges, but storage, messaging, provisioned capacity, and other associated resources may still cost money.
+    - Steady, high-volume workloads may cost less on right-sized containers.
+  - **Interruptible batch jobs:** Spot instances can offer substantial savings when the workload tolerates interruption.
+  - **High-performance computing:** More expensive instances may be justified if faster completion improves total cost or business value.
+  - The lesson's 30–70% commitment savings and approximately 70% spot savings are illustrative, not universal discount guarantees.
+- **Right-size resources to measured demand while meeting performance requirements.**
+  - Example: An instance allocated four CPU (Central Processing Unit) cores but using two, or 8 GB (gigabytes) of RAM (Random Access Memory) with a 3 GB peak, warrants review.
+  - Measure memory, network I/O (Input/Output), and application metrics such as queue depth alongside CPU utilization.
+  - More function memory or compute can shorten execution but raise the unit rate; compare total execution cost and latency rather than allocation alone.
+- **Create continuous cost-optimization feedback loops.** Workloads change as features launch and traffic evolves.
+  - Alert on anomalies, such as a function's execution duration doubling.
+  - Review utilization regularly: Are read replicas used? Does staging need expensive instances overnight?
+  - Include infrastructure cost estimates in pull requests and cost per request alongside latency in performance tests.
+  - Give teams spending budgets as well as reliability targets.
+- **Make spending attributable through resource tagging.** Tag instances, storage, databases, and functions by project, team, environment, cost center, and other relevant dimensions.
+  - Use billing tools such as AWS Cost Explorer or Google Cloud Billing to analyze and share spending by those dimensions.
+  - Identify expensive services, rapidly growing team costs, and unused resources, then direct follow-up to the responsible owners.
+- **Account for the cost of optimization itself.** Monitoring, tagging, and recurring reviews take time and add operational complexity; prioritize improvements whose savings and business benefits justify that effort.
+
+### Exercise: Cost-Efficiency in the Cloud
+
+- **Goal:** Adapt a photo-sharing application's background image-processing service as business needs change, maintaining cost-efficiency through successive deployment and resource-allocation decisions.
+- **Phase 1 — Predictable container workload:** After one month, five instances are consistently needed, with occasional predictable spikes handled by autoscaling, but compute costs exceed expectations.
+  - **Task:** Explain the on-demand cost, recommend a cheaper baseline strategy, and discuss commitment trade-offs.
+  - **Solution:** Reserve or commit to baseline compute usage instead of paying a flexibility premium for capacity needed continuously.
+    - Commit to all five instances only if confidence in sustained demand is high; a smaller commitment reduces exposure, while spikes can use on-demand capacity.
+    - Payment obligations continue for the fixed term even if usage falls.
+    - Changes in required CPU (Central Processing Unit), memory, or I/O (Input/Output) capacity may not fit the commitment; flexibility depends on the selected offering.
+- **Phase 2 — Intermittent event-driven workload:** Months later, a business pivot makes processing less central to the product and driven by infrequent, unpredictable uploads.
+  - **Task:** Explain why reserved capacity now wastes money, design a FaaS (Function as a Service) and queue-based alternative, and compare its costs and resilience.
+  - **Flow:** The frontend uploads an image to cloud blob storage; an upload event creates a queued job; a function processes the image, stores the result, and makes it available.
+    - The provided image simplifies this to a storage-triggered function and omits the queue required by the task.
+  - **Queue role:** Buffer bursts, decouple uploads from processing, and support retrying failed jobs so functions need not run continuously.
+  - **Cost benefit:** Reduce idle compute spending by paying for invocations and execution resources, while retaining managed scaling and configurable resource allocation.
+    - Messaging, storage, and other associated charges still apply; moving to FaaS does not automatically remove an existing reservation commitment.
+- **Right-size the function using evidence.**
+  - Start with historical container utilization, accounting for differences in runtime, base images, background processes, and platform overhead.
+  - Measure execution duration and resource use, then tune memory and compute for efficient completion with appropriate headroom.
+  - Watch error rates as well as startup time and runtime; minimum allocation is not necessarily minimum total cost.
+- **Make cost and performance measurable over time.**
+  - Tag resources with at least service name, environment, and version.
+  - Track or derive cost per invocation, total cost, and total execution time to compare code and allocation changes.
+  - Build dashboards and alerts for cost anomalies, duration trends, and memory and CPU utilization.
+  - Involve the developers who own the function, set a realistic cost-per-use target, and review progress continuously.
+
+![FaaS = Function as a Service](./assets/faas.png)
 
 ## Data and AI Architecture Patterns
 
