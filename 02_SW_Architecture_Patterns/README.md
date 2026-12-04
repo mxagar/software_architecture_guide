@@ -72,6 +72,17 @@ Table of contents:
     - [Cost-Efficiency in the Cloud](#cost-efficiency-in-the-cloud)
     - [Exercise: Cost-Efficiency in the Cloud](#exercise-cost-efficiency-in-the-cloud)
   - [Data and AI Architecture Patterns](#data-and-ai-architecture-patterns)
+    - [Batch an Streaming Data Architectures](#batch-an-streaming-data-architectures)
+    - [Exercise: Data-Centric Architectures](#exercise-data-centric-architectures)
+    - [Data Persistence and Scaling](#data-persistence-and-scaling)
+    - [Data Governance](#data-governance)
+    - [Exercise: Data Governance](#exercise-data-governance)
+    - [Machine Learning Architecture](#machine-learning-architecture)
+    - [Machine Learning Orchestration](#machine-learning-orchestration)
+    - [Artificial Intelligence Architecture Patterns](#artificial-intelligence-architecture-patterns)
+    - [Exercise: ML and AI Architecture Patterns](#exercise-ml-and-ai-architecture-patterns)
+    - [ML and AI Observability](#ml-and-ai-observability)
+    - [Exercise: ML and AI Observability](#exercise-ml-and-ai-observability)
   - [Distributed Architecture Patterns](#distributed-architecture-patterns)
   - [Project: Real-Time Financial Fraud Detection -- Solution Design](#project-real-time-financial-fraud-detection----solution-design)
 
@@ -1834,6 +1845,164 @@ Additional material: [Implementing Health Checks in Kubernetes](https://kubernet
 ![FaaS = Function as a Service](./assets/faas.png)
 
 ## Data and AI Architecture Patterns
+
+### Batch an Streaming Data Architectures
+
+- **Data architecture focuses on how information flows and evolves:** Records, events, and histories support analysis of the past and predictions about the future.
+  - It complements software architecture's focus on behavior, service interactions, scaling, and recovery.
+  - Design for both **volume** (how much data exists) and **velocity** (how quickly it arrives).
+- **Batch processing:** Collect data over an interval, such as an hour, day, or week, then process the accumulated dataset as a job.
+  - **Pipeline:** Ingest and store raw data, transform it with engines such as Apache Spark or Hadoop, then deliver results to dashboards, reports, databases, or machine-learning datasets.
+  - Parallel compute analyzes millions of records together; cloud resources can scale for the job and shut down afterward to avoid idle costs.
+    - EC2 (Elastic Compute Cloud) instances are one compute option.
+  - **Lesson example:** Netflix-style daily country rankings and recommendations use viewing records collected from devices into S3 (Simple Storage Service), with Spark running on EMR (Elastic MapReduce) to calculate trends.
+  - Suitable for monthly reports, model training, and data-warehouse updates when delayed results are acceptable.
+  - Prioritizes throughput, cost efficiency, and repeatable processing over immediate responses; failed jobs can be retried against stored inputs.
+- **Streaming processing:** Continuously compute results as events arrive, supporting timely decisions without waiting for a scheduled batch.
+  - **Pipeline:** Applications, sensors, and services publish events to a broker or streaming platform, such as Apache Kafka or Amazon Kinesis; processors such as Apache Flink consume them.
+    - Retained events buffer temporary downstream overload and support recovery; durability and ordering depend on configuration and partitioning, rather than being unconditional guarantees.
+  - Stateful processing supports rolling averages, patterns across time windows, anomaly alerts, transformations, and machine-learning inference.
+  - **Lesson example:** Uber-style dynamic pricing uses rider requests and driver availability to update geographic supply-demand estimates and prices every few seconds.
+  - **Fraud detection:** Analyze card transactions within a tight authorization deadline rather than waiting for a batch; the required latency depends on the system.
+  - Requires careful state management, error handling, and recovery; exactly-once processing is an optional, scoped guarantee rather than a universal requirement.
+  - Continuously provisioned processors consume resources during quiet periods, trading some batch-style cost efficiency for responsiveness.
+- **Combine both when their purposes differ:** Batch provides large-scale historical analysis, while streaming gives immediate awareness and reactions.
+
+![Software vs. Data Architecture](./assets/sw_vs_data_architecture.png)
+
+![Batch Processing: Idea](./assets/batch_processing_idea.png)
+
+![Stream Processing: Idea](./assets/streaming_idea.png)
+
+### Exercise: Data-Centric Architectures
+
+- **Scenario:** A logistics company needs two separate data systems. Select streaming or batch for each and justify the choice using its latency, volume, and processing schedule.
+- **System 1 — Live delivery updates:** Ingest GPS (Global Positioning System) readings from trucks to show customers current locations and ETAs (Estimated Times of Arrival).
+  - **Choose streaming** when updates must be immediate: Process the lightweight readings continuously and feed location-dependent services as events arrive.
+  - If the business accepts updates every 10 seconds or longer, short-interval batches may suffice; the acceptable delay, rather than the label "real time," determines the design.
+- **System 2 — Historical analysis:** Process terabytes of delivery records at month-end for route-optimization reports and vehicle-maintenance planning.
+  - **Choose batch:** The workload is large and periodic, with no requirement to recompute results continuously.
+  - Allocate compute for the processing window, including additional resources for unusually large inputs.
+  - Tune efficiency through:
+    - **Parallelization:** Adjust chunk sizes, concurrent workers, and resources per worker.
+    - **Input filtering:** Restrict regional analysis jobs to records relevant to their region.
+    - **Incremental processing:** Use previous route calculations as baselines when suitable.
+  - The same approach can run every few hours, daily, or less frequently if business needs and data availability change; this scenario specifically requires monthly reporting.
+
+### Data Persistence and Scaling
+
+- **The persistence layer keeps data durable, consistent, and available beyond application restarts and changes in instance count.** Choose storage according to access patterns.
+  - **Profiles:** Fast lookups by identifier.
+  - **Transaction history:** Time-based queries.
+  - **Product catalogs:** Search and filtering across multiple attributes.
+- **Match persistence models to the workload.**
+  - **Relational databases:** Represent structured relationships, support joins, and enforce constraints and transactional consistency.
+    - University example: Students enroll in courses taught by professors; grades relate students, courses, and semesters.
+    - Music example: A song catalog's related entities can fit PostgreSQL.
+  - **Search indexes:** Systems such as Elasticsearch support keyword search when complex search queries would burden the primary database.
+  - **NoSQL (Not Only SQL) stores:** Key-value or document-oriented models can suit high-volume activity records and user-centric access.
+    - E-learning examples include quiz attempts, watched videos, and logins; music platforms similarly track play history.
+    - MongoDB is document-oriented; DynamoDB supports key-value and document models.
+    - Append activity records and partition by user identifier, with an appropriate ordering key for recent-activity queries.
+- **Polyglot persistence:** Combine specialized stores within one system, connected through the application layer.
+  - Example: RDS (Relational Database Service) for transactions, DynamoDB for sessions, Elasticsearch for search, and Redis for quick cached reads.
+  - Each store serves a particular responsibility rather than forcing every workload into one model.
+- **Optimize existing storage before adding distributed complexity.**
+  - Index frequently queried fields and choose partition and ordering keys that support expected lookups and range scans.
+  - Partition data to distribute load, cache frequent reads, and archive older, rarely accessed records.
+  - These changes can extend existing capacity, but growth may eventually exceed what tuning alone can address.
+- **Recognize big-data pressures through the three Vs.**
+  - **Volume:** Terabytes, petabytes, or exabytes may exceed a single machine's practical storage or processing capacity.
+  - **Velocity:** Incoming data outpaces processing, such as high-volume social posts or millions of sensor readings per hour.
+  - **Variety:** Structured records, semi-structured JSON (JavaScript Object Notation) logs, and unstructured text, images, videos, and sensor payloads need different handling.
+  - Warning signs include transaction bottlenecks, slow search, delayed recommendations, overnight jobs running into the next day, and out-of-memory pipeline failures as usage grows from thousands to millions.
+- **Distributed data systems spread work across machines.**
+  - **Processing:** Apache Spark partitions large datasets for parallel execution, potentially across cloud compute instances and availability zones.
+  - **Orchestration:** Apache Airflow schedules and coordinates dependent jobs.
+  - **Storage:** Amazon S3 (Simple Storage Service) and Google Cloud Storage provide scalable object storage for batch and streaming inputs and outputs.
+    - Object storage can underpin a data lake; the storage service itself is not automatically a complete data-lake architecture or database.
+  - **Managed options:** Amazon EMR (Elastic MapReduce), Azure Synapse, and Google Cloud Dataproc support distributed analytics; AWS (Amazon Web Services) Glue, Azure Data Factory, and Google Cloud Composer help coordinate pipelines.
+    - Dataproc primarily provides managed data processing, although it also offers workflow features; Composer is Google's managed Airflow offering.
+    - Snowflake is another managed data-platform option; capabilities such as backups, scaling, and maintenance vary by service and configuration.
+- **Distribution adds failure and data-quality challenges.**
+  - Account for network failures, consistency, and job coordination.
+  - Across billions of records, a 0.1% error rate can produce millions of bad records; schema changes can break downstream consumers, and duplicate detection becomes more expensive.
+  - Managed services reduce operational work, but effective partitioning, monitoring, observability, and failure recovery remain architectural responsibilities.
+
+![Data Access Patterns](./assets/data_access_patterns.png)
+
+![Polyglot Persistence](./assets/polyglot_persistence.png)
+
+![Big Data: 3 Vs](./assets/big_data_3vs.png)
+
+![Distributed Data Systems](./assets/distributed_data_systems.png)
+
+### Data Governance
+
+- **Governance defines policies and controls for secure, compliant, and responsible data use.** Embed them in architecture and workflows, especially for sensitive healthcare and financial information.
+  - Relevant frameworks include HIPAA (Health Insurance Portability and Accountability Act), GDPR (General Data Protection Regulation), and PCI DSS (Payment Card Industry Data Security Standard) for payment-card data.
+- **Access control:** Define who may access which data, when, and for what purpose.
+  - **RBAC (Role-Based Access Control):** Assign permissions by job role.
+    - The hospital example gives doctors record-editing rights, nurses read access, and administrators summaries; actual permissions must reflect duties rather than treating this illustration as a universal policy.
+  - **ABAC (Attribute-Based Access Control):** Evaluate context such as time, location, and emergency circumstances, potentially granting expanded access during critical care.
+  - **Least privilege:** Give human and service identities only the permissions needed for their work.
+    - HIPAA's related minimum-necessary standard limits applicable uses and disclosures of health information, with exceptions including provider-to-provider treatment disclosures ([HHS guidance](https://www.hhs.gov/hipaa/for-professionals/faq/minimum-necessary/index.html)).
+- **Encryption:** Make data unreadable without the appropriate keys, protecting stored databases and files at rest and communications in transit.
+  - Key-management options include AWS (Amazon Web Services) KMS (Key Management Service), Google Cloud KMS, and Azure Key Vault.
+  - Encryption is one control for protecting payment and other sensitive data; it does not establish compliance by itself.
+- **Network segmentation:** Permit only required communication paths, isolate production from unrestricted internal access, and expose only necessary public endpoints.
+- **Secrets management:** Keep database credentials, API (Application Programming Interface) keys, and private certificate keys out of source code and built images.
+  - Tools such as HashiCorp Vault and AWS Secrets Manager support encrypted storage, controlled retrieval or injection, rotation, and access auditing.
+  - Environment variables may be an injection mechanism, but are not a secrets vault and can expose values through logs, diagnostics, or process inspection; the image's blanket prohibition is an oversimplification.
+- **Privacy-preserving analysis:** Reduce identification risk while retaining useful data for analytics and research.
+  - **Pseudonymization:** Replace identifiers with tokens, as in the medical dataset image; if individuals remain identifiable using additional information, the data remains personal data.
+  - **Anonymization:** Prevent identification by reasonably available means; token replacement alone does not demonstrate this ([European Commission explanation](https://commission.europa.eu/law/law-topic/data-protection/information-business-and-organisations/application-gdpr_en)).
+  - Apply safeguards appropriate to the purpose and legal context; GDPR does not universally require every research dataset to be anonymized.
+  - **k-anonymity:** Make each combination of selected identifying attributes indistinguishable among at least k records.
+    - Generalization or suppression can reduce analytical utility, and auxiliary datasets may still reveal sensitive information.
+  - **Delta presence:** Assess the risk of revealing whether someone belongs to a sensitive dataset; it addresses membership disclosure rather than every identification risk.
+  - Adversarial testing can help reveal what an attacker could infer from released data.
+- **Traceability:** Record data origins, transformations, and usage to support audits and debugging.
+  - **Data lineage** traces movement and derivation across pipelines; **access-audit logs** establish who accessed data.
+  - Complexity grows with the system; Slack's example uses lineage across Airflow, RDS (Relational Database Service), and Spark pipelines.
+  - Governance-focused monitoring helps track sensitive-data use and changes.
+- **AI (Artificial Intelligence) governance:** Address biased, discriminatory, or unexplainable model outcomes through bias testing, fairness assessment, and appropriate explainability.
+  - These controls matter particularly in healthcare, finance, and hiring, where automated decisions can materially affect people.
+
+![RBAC Hospital Example](./assets/rbac_hospital.png)
+
+![ABAC Examples](./assets/abac_examples.png)
+
+![Encryption](./assets/encryption.png)
+
+![Network Segmentation](./assets/network_segmentation.png)
+
+![Secret Management](./assets/secret_management.png)
+
+![Anonymization](./assets/anonymization.png)
+
+![Data Traceability](./assets/data_traceability.png)
+
+Additional material:
+
+- [GDPR Compliance for Data Teams - AWS](https://aws.amazon.com/compliance/gdpr-center/)
+- [Data Lineage at Slack](https://slack.engineering/data-lineage-at-slack/)
+- [k-anonymity](https://www.immuta.com/blog/k-anonymity-everything-you-need-to-know-2021-guide/)
+- [Delta Presence](https://desfontain.es/blog/delta-presence.html)
+
+### Exercise: Data Governance
+
+### Machine Learning Architecture
+
+### Machine Learning Orchestration
+
+### Artificial Intelligence Architecture Patterns
+
+### Exercise: ML and AI Architecture Patterns
+
+### ML and AI Observability
+
+### Exercise: ML and AI Observability
 
 ## Distributed Architecture Patterns
 
