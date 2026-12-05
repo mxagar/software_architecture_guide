@@ -84,6 +84,13 @@ Table of contents:
     - [ML and AI Observability](#ml-and-ai-observability)
     - [Exercise: ML and AI Observability](#exercise-ml-and-ai-observability)
   - [Distributed Architecture Patterns](#distributed-architecture-patterns)
+    - [At the Edge: Cache and CDN](#at-the-edge-cache-and-cdn)
+    - [Advanced CDN](#advanced-cdn)
+    - [Exercise: Leveraging CDN](#exercise-leveraging-cdn)
+    - [IoT and Edge Networking](#iot-and-edge-networking)
+    - [Exercise: IoT and Edge Networking](#exercise-iot-and-edge-networking)
+    - [Blockchain and Distributed Consensus](#blockchain-and-distributed-consensus)
+    - [Exercise: Blockchain and Distributed Consensus](#exercise-blockchain-and-distributed-consensus)
   - [Project: Real-Time Financial Fraud Detection -- Solution Design](#project-real-time-financial-fraud-detection----solution-design)
 
 ## Introduction to Software Architecture
@@ -2222,6 +2229,20 @@ ingest >> analyze >> report
 ![Request Diagram](./assets/request_diagram.png)
 
 ## Distributed Architecture Patterns
+
+### At the Edge: Cache and CDN
+
+### Advanced CDN
+
+### Exercise: Leveraging CDN
+
+### IoT and Edge Networking
+
+### Exercise: IoT and Edge Networking
+
+### Blockchain and Distributed Consensus
+
+### Exercise: Blockchain and Distributed Consensus
 
 ## Project: Real-Time Financial Fraud Detection -- Solution Design
 
