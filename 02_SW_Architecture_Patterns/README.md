@@ -1992,11 +1992,134 @@ Additional material:
 
 ### Exercise: Data Governance
 
+- **Scenario:** A hospital is centralizing patient health records for clinical and administrative staff. Protect sensitive information, establish its provenance, and make it discoverable and understandable to authorized users while meeting applicable requirements such as HIPAA (Health Insurance Portability and Accountability Act).
+- **Tasks:** Explain how access controls and encryption protect records, which privacy safeguards are needed, and how data lineage supports auditing and compliance.
+- **Access-control solution:** Apply least privilege, granting access according to job responsibilities.
+  - **RBAC (Role-Based Access Control):** The lesson proposes these illustrative permissions:
+    - **Doctors:** Access their patients' records and request access to others when needed.
+    - **Nurses:** Access assigned patients' medication and observation records for their shift or ward, with a process for requesting broader history.
+    - **Specialists:** Access referred patients and relevant record categories, such as imaging for radiologists.
+    - **Administrators:** Use aggregated or de-identified operational information where sufficient, with scheduling access as required.
+  - **ABAC (Attribute-Based Access Control):** Refine permissions using department, shift, network location, and circumstances; emergency-room staff may receive temporary elevated access during their shift.
+  - Actual permissions must support legitimate clinical, billing, and operational duties rather than treating these examples as fixed regulatory rules.
+- **Privacy and compliance safeguards:**
+  - Collect only information needed for the intended purpose and de-identify it where identification is unnecessary.
+  - Maintain detailed audit trails and assess vendor compliance, including cloud providers.
+  - The task also asks about encryption, but the supplied solution does not explain its implementation; the preceding section covers protection at rest and in transit.
+- **Data lineage:** Trace records and transformations back to their original source or input event.
+  - **Auditing:** Add provenance to access and change logs, supporting investigation of how a record was produced; lineage alone does not prove authenticity.
+  - **Clinical safety:** Preserve distinctions between information sources, such as a patient-reported allergy and a clinically investigated finding, so clinicians can evaluate their context.
+  - **Error correction:** Trace incorrect records to their origins and identify systemic input or processing problems.
+
+![RBAC Example](./assets/rbac_example.png)
+
+![Regulatory Requirements Example](./assets/regulatory_requirements_example.png)
+
+![Data Lineage Example](./assets/data_lineage_example.png)
+
 ### Machine Learning Architecture
+
+- **ML (Machine Learning) architecture builds on data architecture to manage models that learn patterns rather than relying solely on explicitly programmed rules.** Coordinate three stages throughout a continuous lifecycle: data preparation, training, and prediction serving.
+- **Data preparation:** Ingest, validate, and preprocess data at the required scale.
+  - Use batch or streaming ingestion, reject missing or corrupted records, and clean, normalize, and transform inputs into model-compatible representations.
+  - Image recognition may involve millions or billions of images; representations help models distinguish objects and context, such as a vehicle or background trees.
+  - Listening-event pipelines provide another example: Streams can feed validation and feature preparation, with Kafka as one possible ingestion component.
+- **Model training:** Support computationally intensive experiments, potentially testing dozens or hundreds of model and hyperparameter variations.
+  - Distribute suitable workloads across GPUs (Graphics Processing Units), track experiments, and manage compute costs.
+  - Managed training services, such as AWS (Amazon Web Services) SageMaker, reduce infrastructure work and can integrate into existing pipelines, especially when dedicated ML engineering capacity is limited.
+- **Prediction serving:** Choose an architecture according to latency requirements.
+  - **Batch inference:** Generate overnight recommendations, such as related purchases, using processing systems such as Spark clusters.
+  - **Real-time inference:** Serve latency-sensitive predictions, such as fraud detection, through model microservices behind load balancers.
+    - Cache reusable features or preprocessing results, for example in Redis, to avoid repeating expensive work on every request.
+- **Orchestration coordinates dependencies, execution, and failure handling.**
+  - Apache Airflow and Google Cloud Composer use DAGs (Directed Acyclic Graphs) to express task dependencies; AWS Step Functions provides state-machine workflows with sequencing and branching.
+  - **Example inference pipeline:** Ingest sources into object storage, validate incoming files, preprocess inputs, generate predictions with an already trained model, then produce downstream reports.
+    - This example does not train a model on every run.
+  - Route validation failures to human review and serving errors to a fallback model where appropriate.
+  - Alert the data engineering team while allowing unaffected batches to continue rather than blocking all work on one failure.
+- **Trigger workflows according to data arrival and business needs.**
+  - **Scheduled:** Run batches at intervals, such as hourly.
+  - **Event-driven:** Start when new files arrive in object storage.
+  - **Hybrid:** Combine scheduled processing with event triggers for more urgent inputs.
+- **Orchestrate model releases as well as data processing.**
+  - Canary deployments gradually shift traffic while monitoring model and system performance; the image illustrates 20%, 50%, then 100% on the new model.
+  - A/B testing compares outcomes between model versions using assigned traffic groups.
+  - Sensitive or high-impact deployments may require human approval before release.
+- **MLOps (Machine Learning Operations) closes the feedback loop.** Monitor production performance and changes in data distributions, trigger retraining when appropriate, validate candidates, and deploy approved models.
+  - Coordination among data, models, and people continues after deployment as real-world conditions change.
+
+![ML Pipeline](./assets/ml_pipeline.png)
+
+![ML Data Preparation](./assets/ml_data_preparation.png)
+
+![ML Model Training](./assets/ml_model_training.png)
+
+![ML Serving](./assets/ml_serving.png)
+
+![ML DAG Example](./assets/ml_dag_example.png)
+
+![ML Triggering Pipelines](./assets/ml_triggering_pipelines.png)
+
+![ML Model Routing](./assets/ml_model_routing.png)
 
 ### Machine Learning Orchestration
 
+- **Orchestration coordinates pipeline dependencies, triggers, and recovery.** Tools such as Apache Airflow, Prefect, and AWS (Amazon Web Services) Step Functions connect individual processing services into managed workflows.
+  - Airflow represents task dependencies as DAGs (Directed Acyclic Graphs); Step Functions uses state machines rather than requiring every workflow to be a DAG.
+- **Example: Manufacturing anomaly detection.** Each incoming batch follows three dependent stages.
+  - **Ingest:** Store data, potentially in a warehouse, applying required transformations or normalization.
+  - **Analyze:** Run an already trained ML (Machine Learning) model against the newly ingested data.
+  - **Report:** Generate results and send them to engineers only after analysis succeeds.
+  - Airflow's `>>` operator declares dependencies; its default `all_success` trigger rule requires successful upstream completion.
+- **Choose a trigger that matches the input system.**
+  - **Object storage:** A new-object notification starts the workflow; the image shows Amazon S3 (Simple Storage Service) invoking Lambda, which calls the orchestrator.
+  - **Data warehouse:** The lesson proposes matching relevant BigQuery audit-log events through Google Eventarc to invoke a function that starts processing; filter for the intended completed data operation.
+  - **Scheduled or hybrid:** Run periodic batches or combine schedules with event-triggered execution.
+- **Handle failures without blocking unrelated batches.**
+  - Inspect model API (Application Programming Interface) responses; continue on successful results and retry eligible transient failures, such as selected server-side `5xx` responses, with backoff.
+  - Once retries are exhausted or the failure is non-retryable, inspect and handle known data problems, such as sensor transmission errors.
+  - Route unresolved batches to human review or a DLQ (Dead-Letter Queue) for a separate remediation workflow, preserving the input for later recovery.
+  - Use Airflow's `trigger_rule`, rather than the source's "trigger type" field, to run failure-handling tasks; for example, `one_failed` responds to an upstream failure.
+  - Alert engineers while allowing independent work to proceed.
+- **Extend orchestration across the model lifecycle.** Coordinate model-version tracking, A/B tests, deployment approvals, and audit trails through integrations with the relevant systems.
+  - Workflows can provision processing clusters, scale resources for data volume, and shut them down after completion when supported and configured.
+
+![ML Orchestration DAGs](./assets/ml_orchestration_dags.png)
+
+![ML Orchestration Triggers](./assets/ml_orchestration_triggers.png)
+
+![ML Orchestration Errors](./assets/ml_orchestration_errors.png)
+
+Airflow dependency expression, assuming the three task objects are already defined:
+
+```python
+ingest >> analyze >> report
+```
+
 ### Artificial Intelligence Architecture Patterns
+
+- **AI (Artificial Intelligence) architectures combine generation, information retrieval, tools, and human decisions to solve multi-step problems.** They extend prediction-focused ML (Machine Learning) systems with task-oriented workflows.
+- **RAG (Retrieval-Augmented Generation):** Retrieve relevant information and supply it alongside the user's question to an LLM (Large Language Model) before generating a response.
+  - Context can come from company records or a vector database, supplementing information learned during training.
+  - Travel example: A Tokyo spring-trip question retrieves recent weather, travel information, and event schedules to produce a more specific answer than generic seasonal advice.
+  - Freshness and accuracy depend on the retrieved sources and the model's use of them; retrieval alone does not guarantee either.
+- **Agentic flows:** Let the system select and use tools across multiple steps rather than only generate text.
+  - Tools can call APIs (Application Programming Interfaces), query databases, run calculations, invoke other models, or trigger cloud services.
+  - Example components include Lambda functions for calculations, RDS (Relational Database Service) queries for customer information, and external APIs for current information.
+  - Orchestration coordinates tool execution and handles failures; the image includes a retrieval agent and a separate summarization model.
+- **Human-in-the-loop:** Add approval workflows for decisions requiring human accountability, such as sensitive financial or medical recommendations.
+  - The AI proposes options and supporting rationale; a human approves or rejects the action before the system responds or proceeds.
+  - Example: Escalate a customer's discount request to a supervisor, then return the approved outcome.
+- **Deterministic workflow control:** Use conventional software rules for fixed sequencing, validation, calculations, and repeatable reporting where required.
+  - Fixed model versions, controlled randomness, and input validation improve reproducibility but do not alone guarantee identical generated outputs for identical inputs.
+  - Separate predictable control flow from probabilistic model behavior when designing for auditability and compliance requirements.
+  - The lesson names Google's ADK (Agent Development Kit) workflow agents and CrewAI Flows as framework examples for integrating structured workflows with model-centric applications.
+
+![RAG Pattern](./assets/rag_pattern.png)
+
+![Agentic Workflows](./assets/agentic_workflows.png)
+
+![Human in the Loop](./assets/humna_in_the_loop.png)
 
 ### Exercise: ML and AI Architecture Patterns
 
