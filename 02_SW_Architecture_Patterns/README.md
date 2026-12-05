@@ -2206,18 +2206,18 @@ ingest >> analyze >> report
 
 - **Scenario:** A ride-sharing company's ML (Machine Learning) model predicts ETA (Estimated Time of Arrival). Six months after deployment, its predictions have become less accurate.
   - Explain the likely cause and useful metrics, design monitoring and alerts for the responsible teams, and describe tracing for one prediction request.
-- **Solution — investigate data drift:** Production conditions may have changed since training.
+- **Solution -- investigate data drift:** Production conditions may have changed since training.
   - Infrastructure: New roads, closures, bypasses, and disruptions such as disasters.
   - Behavior and traffic: Shifting driver behavior, traffic volumes from particular locations, and increases or decreases in user numbers available for identifying trends.
   - Time: Seasonal changes and daylight-saving transitions.
   - Data quality: Better or worse mobile connectivity and GPS (Global Positioning System) coverage.
-- **Solution — monitor and alert:**
+- **Solution -- monitor and alert:**
   - Statistically compare incoming feature distributions with the training baseline. Choose comparison methods appropriate to the data.
   - Examine shorter time windows to reveal patterns such as bias at particular times of day.
   - Compare predicted travel times with measured trip durations to track prediction error directly.
   - Alert when prediction quality falls below expectations, drift becomes significant, or latency exceeds a threshold.
   - Notify the responsible data engineering and data science teams so they can investigate data changes and model performance.
-- **Solution — trace an individual request:** Follow the complete execution path to locate the source of an inaccurate prediction, using concrete examples alongside aggregate trends.
+- **Solution -- trace an individual request:** Follow the complete execution path to locate the source of an inaccurate prediction, using concrete examples alongside aggregate trends.
   - The user app sends start and end locations to the API (Application Programming Interface) gateway.
   - The route-planning service calculates a path using map data.
   - The traffic-prediction service analyzes current conditions, while the historical-data service retrieves similar trip patterns. The diagram shows these as separate branches feeding the ETA model.
@@ -2232,9 +2232,90 @@ ingest >> analyze >> report
 
 ### At the Edge: Cache and CDN
 
+- **Edge computing** moves computation and data storage closer to users to reduce latency and bandwidth usage.
+  - Geographically distributed resources reduce requests to a central server.
+  - **CDNs (Content Delivery Networks)** apply this approach by caching content on servers around the world.
+  - For example, Netflix serves cached movies from servers near viewers instead of streaming every request from one central data center.
+- **Caching works at multiple layers:** Each layer can reduce the distance data must travel.
+  - Browsers cache resources on user devices.
+  - CDN servers cache content at the network edge.
+  - Applications cache frequently accessed data.
+- **Performance and scalability benefits:**
+  - Latency can fall from hundreds of milliseconds to tens of milliseconds.
+  - The lesson cites load-time improvements of 50–80%; actual gains depend on the application and caching setup.
+  - Reduced origin traffic lowers central server and network capacity requirements and can reduce costs.
+  - Distributing traffic across sites helps absorb spikes and avoids making one data center a global bottleneck.
+- **Cache invalidation** controls when cached content is refreshed so users do not receive stale data after content changes.
+  - **TTL (Time to Live)** limits how long cached content remains valid; purging removes cached copies when needed.
+  - Short TTL values improve freshness but reduce caching benefits.
+  - Long TTL values improve cache reuse but increase the risk of outdated content.
+  - Choose cache locations, TTL values, and purging strategies according to data access and update patterns.
+
+![Edge Computing](./assets/edge_computing.png)
+
+![Content Delivery Networks (CDN)](./assets/cdn_idea.png)
+
+![CDN Traffic](./assets/cdn_traffic.png)
+
+![CDN Cache Invalidation](./assets/cdn_cache.png)
+
 ### Advanced CDN
 
+- **CDNs (Content Delivery Networks)** adapt content placement and delivery to demand, network conditions, and server load.
+  - **Push-based distribution:** Proactively place popular content, such as widely watched videos, on edge servers.
+  - **Pull-based distribution:** Fetch content only when requested, avoiding unnecessary pre-distribution of less predictable or frequently changing content.
+- **Hierarchical caching** adds regional cache clusters between local edge nodes and origin servers.
+  - On a local cache miss, check the regional cache before contacting the origin.
+  - Multiple cache tiers reduce requests that must travel all the way to the origin.
+- **Intelligent routing and predictive placement** use user behavior, network conditions, and server load to optimize delivery.
+  - Rising demand in Berlin for content served from Tokyo can prompt placement on European nodes.
+  - The lesson uses Spotify as an example of pre-positioning emerging tracks in regions before demand peaks.
+- **Consistency models** balance performance, data freshness, and the network cost of propagating updates.
+  - Blog posts may tolerate eventual consistency, with updates taking minutes to reach all locations.
+  - Financial data and breaking news can require stricter freshness guarantees.
+  - Cache coherence mechanisms coordinate updates according to the content's requirements.
+- **Edge execution** runs code near users and can avoid contacting the origin.
+  - Resize images for the requesting device.
+  - Adjust compression and resolution to connection quality, such as smaller images for slow mobile connections.
+  - Generate dynamic responses at the edge.
+- **Monitoring** provides evidence for delivery decisions and infrastructure investment.
+  - Track response codes, response times, and resource utilization where exposed by the service.
+  - Measure the **cache hit ratio**, the proportion of requests served from cache.
+    - A 95% hit ratio leaves 5% as cache misses; in a simple edge-to-origin setup, those requests reach the origin.
+  - When building a CDN, plan how to collect the data needed to evaluate and improve these strategies.
+
+![Hierarchical Caching](./assets/hierarchical_caching.png)
+
+![CDN Consistency Models](./assets/cdn_consistentcy_models.png)
+
+![CDN Metrics](./assets/cdn_metrics.png)
+
 ### Exercise: Leveraging CDN
+
+- **Scenario:** StreamWave is launching a worldwide video service with an on-demand library and a live channel.
+  - Provide low-latency viewing across all continents.
+  - Prepare for millions of simultaneous viewers at a heavily promoted live concert.
+- **Tasks:** Design a CDN (Content Delivery Network) strategy that matches each content type.
+  - Justify push-based or pull-based delivery for the video library and live concert.
+  - Choose a TTL (Time to Live) for static videos and explain how to make a removed movie inaccessible.
+  - Deliver concert metadata, such as song titles updated every 30 seconds, with near-real-time freshness without overwhelming the origin.
+  - Explain why an Australian viewer sees the concert start 10 seconds after a New York viewer, and propose how to reduce the discrepancy.
+- **Provided solution -- use a hybrid delivery strategy:**
+  - **On-demand videos:** Pull content into the CDN on the first request, then serve subsequent requests from cache.
+  - **Live concert:** Provision CDN capacity and proactively distribute the stream from the origin to edge servers to reduce cache misses and absorb high demand.
+- **Provided solution -- separate caching from metadata delivery:**
+  - Start static video caching with a seven-day TTL, then tune it according to observed performance and cost.
+  - Fetch frequently changing metadata through a dedicated API (Application Programming Interface), with clients requesting updates at regular intervals.
+  - Keep video delivery on the CDN while bypassing it for this metadata; the lesson considers invalidating metadata caches every 30 seconds expensive and cumbersome.
+- **Provided solution -- explain regional delays:** Longer origin-to-edge routes can delay stream availability.
+  - More network hops create opportunities for added latency and reduced throughput.
+  - Bottlenecks and QoS (Quality of Service) traffic shaping can further slow delivery to distant regions.
+- **Remaining design questions:** The supplied solution does not specify how to revoke access to removed movies, scale metadata requests for millions of viewers, or synchronize playback across regions.
+  - Its geographic explanation identifies causes of delay but does not provide a concrete mitigation for the 10-second discrepancy.
+
+![CDN Exercise](./assets/cdn_exercise.png)
+
+![CDN Exercise: Cache Strategy](./assets/cdn_exercise_cache_strategy.png)
 
 ### IoT and Edge Networking
 
