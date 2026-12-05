@@ -1,0 +1,29 @@
+%% Translated from 03-transaction.excalidraw; preserve semantic IDs and relationships.
+flowchart TB
+    A["1  Authenticate + validate<br/>bank transaction ID"]:::service
+    B["2  Commit receipt<br/>and ingestion outbox"]:::store
+    C["3  Return accepted<br/>202 + receipt ID"]:::external
+    D["4  Relay received event<br/>to replicated Kafka"]:::event
+    E["5  Deduplicate; build<br/>versioned feature snapshot"]:::service
+    F["6  Run pinned model<br/>commit score + outbox"]:::store
+    G["7  Relay scored event<br/>case service consumes"]:::event
+    H["8  High risk: commit case<br/>and alert outbox"]:::store
+    I["9  Relay alert; BFF pushes<br/>UI fetches authorized case"]:::service
+    J["10  Archive events<br/>reconcile receipt coverage"]:::store
+    ERR["Failure branch<br/>retry then quarantine"]:::external
+    A -->|"valid request"| B
+    B -->|"only after commit"| C
+    B -->|"independent relay"| D
+    D -->|"transaction.received.v1"| E
+    E -->|"analysis ID absent"| F
+    F -->|"transaction.scored.v1"| G
+    G -->|"policy threshold met"| H
+    H -->|"fraud.alert.created.v1"| I
+    I -->|"evidence copy"| J
+    D -->|"raw received evidence"| J
+    F -->|"unrecoverable / retry limit"| ERR
+    G -->|"all scored outcomes"| J
+    classDef service fill:#dbeafe,stroke:#334155,color:#0f172a
+    classDef store fill:#dcfce7,stroke:#334155,color:#0f172a
+    classDef event fill:#fef3c7,stroke:#334155,color:#0f172a
+    classDef external fill:#f1f5f9,stroke:#334155,color:#0f172a

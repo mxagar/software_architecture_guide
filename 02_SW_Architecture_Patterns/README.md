@@ -92,6 +92,9 @@ Table of contents:
     - [Blockchain and Distributed Consensus](#blockchain-and-distributed-consensus)
     - [Exercise: Blockchain and Distributed Consensus](#exercise-blockchain-and-distributed-consensus)
   - [Project: Real-Time Financial Fraud Detection -- Solution Design](#project-real-time-financial-fraud-detection----solution-design)
+    - [Project Overview](#project-overview)
+    - [Instructions](#instructions)
+    - [Rubric](#rubric)
 
 ## Introduction to Software Architecture
 
@@ -2319,11 +2322,303 @@ ingest >> analyze >> report
 
 ### IoT and Edge Networking
 
+- **IoT (Internet of Things)** connects distributed systems to physical devices under resource and environmental constraints.
+  - Sensors may rely on batteries or solar power and have intermittent network access.
+  - Devices can be remote, buried underground, embedded in concrete, or mounted on moving vehicles, making maintenance difficult.
+- **Mesh networks** let devices relay messages through peers until they reach a gateway.
+  - Sensors do not all need a direct gateway connection.
+  - Alternative paths can maintain communication when a direct route fails, provided another route remains available.
+- **Lightweight communication protocols** reduce messaging overhead for constrained devices.
+  - **MQTT (Message Queuing Telemetry Transport)** uses publish-subscribe messaging through a broker, supporting many sensors publishing to a central collection point.
+    - MQTT commonly runs over TCP (Transmission Control Protocol); its lightweight messaging does not eliminate TCP's transport overhead. See the [MQTT FAQ](https://mqtt.org/faq/).
+  - **CoAP (Constrained Application Protocol)** provides lightweight request-response communication for simple queries and commands.
+    - Its original specification uses UDP (User Datagram Protocol). See [RFC 7252](https://www.rfc-editor.org/rfc/rfc7252.html).
+- **Edge processing and sensor fusion** combine sensor streams locally before sending results to the cloud.
+  - Reduce upstream bandwidth while producing richer insights.
+  - For example, combine air-quality and atmospheric measurements for a more complete picture than either sensor provides alone.
+- **Hierarchical architectures** support growth from hundreds to hundreds of thousands of devices.
+  - Local gateways aggregate nearby sensor data.
+  - Regional controllers manage groups of gateways.
+  - Cloud systems provide global coordination and analytics.
+- **Fault tolerance** must account for hardware that is costly or difficult to replace.
+  - Use redundant sensors and predictive models to maintain functionality with partial failures.
+  - Degrade gracefully when some devices become unavailable.
+- **Energy efficiency** limits communication and retry budgets.
+  - Schedule transmissions predictively.
+  - Adapt data rates to conditions.
+  - Use cooperative networking to share the communication burden across devices.
+- **Applications include:**
+  - Smart cities adapting traffic lights to current conditions.
+  - Industrial monitoring that predicts equipment failures.
+  - Agricultural systems optimizing water usage across large areas.
+
+![IOT Mesh](./assets/iot_mesh.png)
+
+![MQTT and CoAP](./assets/mqtt_coap.png)
+
+![Sensor Fusion](./assets/sensor_fusion.png)
+
+![Hierarchical IoT Architecture](./assets/hierarchical_iot_architecture.png)
+
 ### Exercise: IoT and Edge Networking
+
+- **Scenario:** Design communication infrastructure for smart farms spread across a large urban area.
+  - Each farm has hundreds of soil-moisture, temperature, and light sensors, plus irrigation actuators.
+  - Cellular and Wi-Fi coverage is unreliable; the system must scale while remaining fault-tolerant and energy-efficient.
+- **Tasks:**
+  - Choose network topologies for individual farms and the overall system, explaining their resilience to unreliable connectivity.
+  - Choose between MQTT (Message Queuing Telemetry Transport) and CoAP (Constrained Application Protocol), considering power limits, device counts, topology, and future device types and groups.
+  - Explain how farm-level sensor fusion, such as combining soil-moisture and light readings, reduces cloud traffic and improves insight.
+- **Provided solution — connect each farm through a self-organizing mesh and gateway:**
+  - Sensors relay packets through peers to a local router or gateway that aggregates data before forwarding it upstream.
+  - Alternative paths provide redundancy, extend coverage, and adapt to changing farm conditions.
+- **Provided solution — favor MQTT for configurable messaging:** Either protocol can be justified, but the lesson emphasizes MQTT's delivery options and scalability.
+  - Select QoS (Quality of Service) levels according to delivery needs, balancing reliability against overhead.
+    - QoS controls delivery guarantees rather than message priority. See the [MQTT 5.0 standard](https://docs.oasis-open.org/mqtt/mqtt/v5.0/os/mqtt-v5.0-os.html).
+  - TCP (Transmission Control Protocol) provides ordered, reliable transport at additional communication and energy cost.
+  - Partition messaging streams by location and use broker clustering to serve groups of farms as the deployment grows.
+  - Use local queues for store-and-forward behavior during outages; buffering depends on the client or gateway implementation and session configuration.
+- **Provided solution — fuse data and act at the gateway:**
+  - Combine sensor readings into targeted information for each farm area instead of forwarding every raw event to the cloud.
+  - Detect dry areas locally and trigger a notification or irrigation directly.
+  - Reduce upstream transmissions, respond faster, and maintain local autonomy during Internet outages.
+
+![IoT Mesh Example](./assets/iot_mesh_example.png)
+
+![Sensor Fusion Example](./assets/sensor_fusion_example.png)
 
 ### Blockchain and Distributed Consensus
 
+- **Distributed consensus** lets independent participants agree on shared state and transaction order without relying on one central decision-maker.
+  - Blockchain is one application of consensus, which also applies beyond cryptocurrencies.
+  - A centrally operated database requires trust in its operator; a shared ledger distributes validation across participants.
+  - Uses discussed include banking, asset management, supply-chain provenance, decentralized file storage, and coordination of autonomous vehicles.
+- **A blockchain links blocks through cryptographic hashes:** Each block references the hash of its predecessor.
+  - Changing an earlier record changes its hash and invalidates subsequent links.
+  - Rewriting accepted history requires rebuilding the affected chain and overcoming the consensus mechanism's security assumptions.
+  - Hash linking makes tampering detectable; consensus determines which valid history participants accept. Immutability is conditional, rather than absolute.
+- **PoW (Proof of Work)** uses a computational race to select the next block proposer.
+  - Bitcoin miners compete to solve cryptographic puzzles, while other nodes validate proposed blocks.
+  - Security depends on honest participants controlling sufficient computing power; sustained majority hash power can enable history-reorganization attacks. See the [Bitcoin white paper](https://bitcoin.org/bitcoin.pdf).
+  - Competitive computation makes PoW energy-intensive.
+- **PoS (Proof of Stake)** bases validator participation and influence on economic stake.
+  - Validators propose and validate blocks according to protocol rules; penalties discourage specified forms of misconduct.
+  - Avoiding competitive mining greatly reduces energy use; transaction speed and finality depend on the protocol. See [Ethereum's comparison](https://ethereum.org/developers/docs/consensus-mechanisms/pos/pos-vs-pow/).
+- **Block proposal and validation are separate responsibilities:** A selected proposer assembles a block, and other participants verify it.
+  - Proposer selection can rotate among participants according to the consensus rules.
+  - In a supply-chain example, a processor, retailer, or farming cooperative might propose successive blocks.
+  - Participants reject records that violate ledger rules; agreement alone cannot establish whether a physical-world provenance claim is truthful.
+- **BFT (Byzantine Fault Tolerance)** allows some participants to behave maliciously while the system preserves its stated guarantees.
+  - Tolerance depends on the algorithm, voting weight, and network assumptions; there is no universal threshold for all blockchains.
+  - For example, Hyperledger Fabric's BFT ordering service tolerates malicious orderers representing less than one-third of the orderer participants. See its [ordering-service documentation](https://hyperledger-fabric.readthedocs.io/en/latest/orderer/ordering_service.html).
+- **Choose the participation model and consensus mechanism together:**
+  - Private or permissioned ledgers restrict participation to known entities, supporting business governance and potentially more efficient consensus.
+  - Public ledgers emphasize open participation and censorship resistance, with trade-offs in efficiency and coordination.
+  - Known business partners do not inherently require PoS; choose according to trust assumptions, security, decentralization, performance, energy use, and business requirements.
+
+![Decentralization](./assets/decentralization.png)
+
+![Blockchain](./assets/blockchain.png)
+
+![Proof of Work](./assets/proof_of_work.png)
+
+![Proof of Stake](./assets/proof_of_stake.png)
+
 ### Exercise: Blockchain and Distributed Consensus
+
+- **Scenario:** A coffee company wants consumers to verify product provenance from farm to store and assess ethical-sourcing claims.
+  - Record transfers among farms, truckers, processing plants, warehouses, and the retailer in a shared ledger.
+  - Combine controlled participation with publicly verifiable evidence.
+- **Tasks:**
+  - Explain why a private blockchain could suit the problem better than a centralized database, focusing on decentralization and immutability.
+  - Choose between PoW (Proof of Work) and PoS (Proof of Stake), considering transaction speed and energy consumption.
+  - Explain leader election and how distributed validation and redundancy protect against one stakeholder altering the ledger.
+- **Provided solution — distribute oversight and preserve an audit trail:**
+  - Participants share records instead of relying exclusively on the retailer or its suppliers to report history accurately.
+  - Compare transfer records and receipts to detect discrepancies, such as a processor claiming receipt of 21 tons when the farm recorded 20.
+  - The ledger preserves accepted transactions as an audit trail; its resistance to rewriting depends on the consensus assumptions.
+- **Provided solution — favor PoS over competitive mining:**
+  - Avoid PoW's computational and energy costs for this permissioned business network.
+  - The lesson proposes allocating stake in proportion to each supplier's involvement, while keeping adoption and verification practical.
+  - Define stake allocation and governance carefully so one organization cannot dominate consensus; transaction performance depends on the chosen protocol.
+- **Proposed safeguards:** These require explicit protocol and application design.
+  - **Leader selection:** Randomized, time-bounded proposal terms limit continuous control by one proposer; other participants still validate blocks.
+  - **Economic incentives:** Require collateral and define penalties for verifiable misconduct, as illustrated by [PoS rewards and penalties](https://ethereum.org/developers/docs/consensus-mechanisms/pos/rewards-and-penalties/).
+  - **Two-party verification:** Require both sender and receiver to confirm a transfer.
+  - **Geographic checks:** Reject transfers whose timing and distance are implausible.
+  - **Redundancy and consensus:** Replicate the ledger and reject invalid changes under the protocol's fault assumptions; copies alone do not prevent malicious updates.
+- **Verification limits and open design points:**
+  - A ledger records agreed claims; it cannot by itself prove ethical sourcing or the truth of physical-world inputs. See the [NIST (National Institute of Standards and Technology) blockchain overview](https://nvlpubs.nist.gov/nistpubs/ir/2018/NIST.IR.8202.pdf).
+  - The supplied solution does not specify how consumers verify evidence from the private ledger or fully define the consensus and stake-allocation rules.
+
+![Proof of Stake Example](./assets/proof_of_stake_example.png)
+
+![Leader Selection](./assets/leader_selection.png)
 
 ## Project: Real-Time Financial Fraud Detection -- Solution Design
 
+The final solution is in [`project/README.md`](./project/README.md).
+
+### Project Overview
+
+#### Scenario
+
+You are a software architect at a major financial institution that has migrated most services to a cloud-native architecture. Its aging, batch-driven fraud detection system remains to be modernized. The bank is willing to invest in better fraud detection and in meeting the scenario's upcoming requirements for real-time detection.
+
+Design a high-volume, low-latency financial fraud detection system that:
+
+- Accepts transactions processed by the bank.
+- Analyzes and classifies them using an ML (Machine Learning) model.
+- Reports results and issues alerts for transactions classified as fraudulent with high confidence.
+
+#### Required Capabilities
+
+- Analyze transactions in real time.
+- Capture every transaction that passes through the system and support replay for compliance purposes.
+- Support a peak of **1,000 transactions per second**.
+- Scale services elastically to meet peak demand without paying for peak capacity continuously.
+- Present findings and real-time alerts through a frontend for fraud analysts.
+- Include observability and operational alerting.
+
+### Instructions
+
+The original brief allows **Mermaid, D2, or Draw.io** for diagrams. For this implementation, author the diagrams in **Excalidraw first**, then translate them to **Mermaid** and document the solution in [`project/README.md`](./project/README.md).
+
+#### Deliverable
+
+Produce a solution architecture report for a robust, scalable, observable fraud detection system. The report may include:
+
+- Component diagrams showing interactions.
+- Data-flow diagrams following a transaction through the system.
+- A proposed technology stack with clear justifications.
+- A detailed observability plan for distributed tracing, centralized logging, and metrics, including tools and data points.
+- An explanation of how service mesh, BFF (Backend for Frontend), caching, and event-driven patterns contribute to scalability, resilience, security, and observability.
+- A critical evaluation of design trade-offs and challenges in a financial-services context.
+
+#### Steps
+
+##### 1. Understand the Problem and Requirements
+
+Analyze the scenario and identify the key requirements before choosing technologies.
+
+##### 2. Define Core Microservices
+
+Group related functionality into distinct, loosely coupled microservices. For each service, explain:
+
+- Its responsibility and the requirement it fulfills.
+- Its inputs and outputs.
+- Its communication with other services and the coupling this introduces.
+
+##### 3. Design Event-Driven Communication
+
+Define the events and flows that connect services through a messaging mechanism. Propose event schemas at an architectural level.
+
+- Identify each key event: what happens, when it happens, and why it matters.
+- Name its publishers and consumers.
+- Explain any communication that deliberately departs from an event-driven pattern.
+
+##### 4. Architect the Frontend
+
+Design how the frontend fetches data while remaining responsive. Consider performance optimizations.
+
+##### 5. Design Observability
+
+Explain how logs, traces, and metrics are aggregated across the system. Identify operationally important metrics and define reasonable SLOs (Service Level Objectives).
+
+Use the SLOs to determine what must be instrumented. Objectives must be specific, measurable, and objective:
+
+- **Insufficiently specified:** “99% system uptime.”
+- **More specific:** “99% of GET calls to the frontend service are completed in less than 200 ms.”
+
+State the measurement window and scope when defining the solution's own objectives.
+
+##### 6. Suggest a Technology Stack
+
+Choose databases, frameworks, and infrastructure for each layer and service. Justify choices against the requirements and trade-offs.
+
+##### 7. Bring the Design Together
+
+Consolidate the decisions into a comprehensive architecture document.
+
+- Include visual aids throughout the report using the selected diagram formats.
+- Whenever describing relationships between components or entities, provide a diagram that clearly shows the data flow, event, or other relationship.
+- Use enough diagrams to make the architecture understandable without repeating the same content unnecessarily.
+
+##### 8. Critically Evaluate the Design
+
+Explain significant trade-offs, why they are worthwhile, and the rationale for each architectural pattern. Discuss costs and benefits, particularly risks in financial services.
+
+#### Submission Instructions
+
+Develop the report in an editor or word processor, then submit it as a **PDF (Portable Document Format)** for readability across devices.
+
+### Rubric
+
+#### Understanding Microservices Architecture
+
+**Learning outcome:** Identify key system functions and define microservices that fulfill them.
+
+- Discuss the functional decomposition into **at least three distinct functions**.
+- Detail service responsibilities, inputs, and outputs.
+- Discuss inter-service communication and coupling.
+
+**Learning outcome:** Identify event patterns and use them to drive the microservices design.
+
+- Identify key events and explain what triggers them, when, and why.
+- Clearly identify publishers and consumers.
+- Explain departures from event-driven communication.
+- Define a trigger, usually an event, for **every microservice**.
+
+#### Designing for Observability
+
+**Learning outcome:** Analyze and communicate key performance characteristics.
+
+- Identify **at least three key metrics** based on the system's needs.
+
+**Learning outcome:** Design rich, extensible telemetry that keeps the system maintainable as it grows.
+
+- Include a dedicated observability section.
+- Explain how logs and metrics are collected.
+- Explain how logs, metrics, and spans are correlated.
+
+#### Designing for Resilience
+
+**Learning outcome:** Identify failure modes and mitigation strategies.
+
+- Identify single points of failure.
+- Explain existing or proposed mitigations.
+- Describe possible data loss and how lost data would be restored.
+
+**Learning outcome:** Communicate strategies for scaling to meet demand.
+
+Explain how to scale:
+
+- Individual microservices.
+- Analytic workloads.
+- Event messaging.
+
+Connect these strategies to the technology choices and functional decomposition.
+
+#### Communicating Architectures
+
+**Learning outcome:** Communicate high-level solutions to complex requirements.
+
+- Translate business problems into technical objectives.
+- Explain the solution at component level and what each component achieves.
+- Justify approaches and patterns, including their costs and benefits.
+- Provide high-level guidance rather than prescribing exact message contents or service implementations.
+
+**Learning outcome:** Create meaningful, maintainable architecture diagrams.
+
+Include, at minimum:
+
+1. A solution architecture diagram showing component interactions.
+2. An event-flow diagram showing every event type.
+3. An end-to-end transaction-flow diagram.
+
+Add other diagrams when they clarify something not already represented.
+
+#### Suggestions to Make the Project Stand Out
+
+- Propose a realistic deployment, including a compute provider and adaptations required by that provider.
+- Plan proactively for usage outside normal profiles, such as compliance audits and end-of-financial-year workloads, so the system remains operable during those events.

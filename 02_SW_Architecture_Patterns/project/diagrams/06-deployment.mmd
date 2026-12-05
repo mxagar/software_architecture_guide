@@ -1,0 +1,28 @@
+%% Translated from 06-deployment.excalidraw; preserve semantic IDs and relationships.
+flowchart LR
+    ENTRY["Private bank ingress<br/>analyst identity gateway"]:::external
+    LIVE["Kubernetes live pool<br/>replicas across 3 zones"]:::service
+    SCALE["HPA + KEDA<br/>requests / CPU / lag"]:::service
+    KAFKA["Managed Kafka<br/>3-zone replication"]:::event
+    PG["Service-owned PostgreSQL<br/>HA + PITR backups"]:::store
+    S3["Protected object store<br/>versioned artifacts / evidence"]:::store
+    REPLAY["Replay / analytics pool<br/>separate resource budgets"]:::service
+    DR["Second-region recovery<br/>backup + artifact copies"]:::store
+    SEC["Identity + keys + secrets<br/>network / topic / data ACLs"]:::service
+    OBS["Independent operations<br/>telemetry + external checks"]:::service
+    RKAFKA["Replay Kafka cluster<br/>isolated run topics"]:::event
+    ENTRY -->|"TLS + identity"| LIVE
+    SCALE -->|"keep warm; add capacity"| LIVE
+    LIVE -->|"live events"| KAFKA
+    LIVE -->|"owned data"| PG
+    LIVE -->|"archive / model reads"| S3
+    REPLAY -->|"read-only input"| S3
+    S3 -->|"asynchronous protected copies"| DR
+    PG -->|"backups + transaction logs"| DR
+    SEC -->|"workload identity"| LIVE
+    LIVE -->|"telemetry"| OBS
+    REPLAY -->|"publish / consume replay"| RKAFKA
+    classDef service fill:#dbeafe,stroke:#334155,color:#0f172a
+    classDef store fill:#dcfce7,stroke:#334155,color:#0f172a
+    classDef event fill:#fef3c7,stroke:#334155,color:#0f172a
+    classDef external fill:#f1f5f9,stroke:#334155,color:#0f172a

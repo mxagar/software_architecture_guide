@@ -1,0 +1,27 @@
+%% Translated from 05-observability.excalidraw; preserve semantic IDs and relationships.
+flowchart LR
+    SVC["Gateway + workers<br/>BFF + archiver + replay"]:::service
+    COL["OpenTelemetry<br/>collectors"]:::service
+    TRACE["Tempo<br/>distributed traces"]:::store
+    LOG["Loki<br/>redacted structured logs"]:::store
+    MET["Prometheus<br/>service + platform metrics"]:::store
+    INF["Kafka + PostgreSQL<br/>platform exporters"]:::service
+    DASH["Grafana<br/>SLO / model dashboards"]:::service
+    ALERT["Alertmanager<br/>pages + tickets"]:::service
+    OPS["Operations + model risk<br/>runbooks and response"]:::external
+    EVID["Evidence archive<br/>separate audit record"]:::store
+    SVC -->|"trace / span IDs + logs"| COL
+    COL -->|"spans"| TRACE
+    COL -->|"logs"| LOG
+    SVC -->|"application metrics"| MET
+    INF -->|"infrastructure metrics"| MET
+    TRACE -->|"correlated traces"| DASH
+    LOG -->|"trace ID lookup"| DASH
+    MET -->|"SLO queries"| DASH
+    MET -->|"recording + alert rules"| ALERT
+    ALERT -->|"burn rate / lag / gaps"| OPS
+    SVC -->|"domain audit events"| EVID
+    classDef service fill:#dbeafe,stroke:#334155,color:#0f172a
+    classDef store fill:#dcfce7,stroke:#334155,color:#0f172a
+    classDef event fill:#fef3c7,stroke:#334155,color:#0f172a
+    classDef external fill:#f1f5f9,stroke:#334155,color:#0f172a

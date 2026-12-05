@@ -1,0 +1,39 @@
+%% Translated from 01-architecture.excalidraw; preserve semantic IDs and relationships.
+flowchart TB
+    BANK["Bank transaction<br/>producers"]:::external
+    ING["Ingress gateway +<br/>Ingestion service"]:::service
+    IDB["Ingestion PostgreSQL<br/>receipts + outbox"]:::store
+    RELAY["Per-service<br/>outbox relays"]:::service
+    BUS["Kafka live topics<br/>replicated event log"]:::event
+    SCORE["Scoring workers<br/>features + inference"]:::service
+    SDB["Scoring PostgreSQL<br/>decisions + outbox"]:::store
+    MODEL["Signed model artifacts<br/>versioned registry"]:::store
+    CASE["Case service<br/>threshold + workflow"]:::service
+    CDB["Case PostgreSQL<br/>cases + inbox + outbox"]:::store
+    BFF["Analyst BFF<br/>query + live fan-out"]:::service
+    UI["Fraud analyst<br/>web application"]:::external
+    ARCH["Evidence archiver<br/>checksums + manifests"]:::service
+    OBJ["Protected object store<br/>events + decisions"]:::store
+    REPLAY["Isolated replay<br/>see view 04"]:::service
+    BANK -->|"authenticated submit"| ING
+    ING -->|"atomic receipt + outbox"| IDB
+    IDB -->|"received event"| RELAY
+    RELAY -->|"publish then mark sent"| BUS
+    BUS -->|"transaction.received"| SCORE
+    SCORE -->|"atomic decision + outbox"| SDB
+    SDB -->|"scored event"| RELAY
+    MODEL -->|"pinned model"| SCORE
+    BUS -->|"transaction.scored"| CASE
+    CASE -->|"case + alert outbox"| CDB
+    CDB -->|"alert / case events"| RELAY
+    BUS -->|"all domain events"| ARCH
+    ARCH -->|"verified evidence"| OBJ
+    OBJ -->|"approved read-only input"| REPLAY
+    BUS -->|"alert / case updates"| BFF
+    BFF -->|"SSE + query responses"| UI
+    BFF -->|"authorized queries / commands"| CASE
+    UI -->|"queries / case commands"| BFF
+    classDef service fill:#dbeafe,stroke:#334155,color:#0f172a
+    classDef store fill:#dcfce7,stroke:#334155,color:#0f172a
+    classDef event fill:#fef3c7,stroke:#334155,color:#0f172a
+    classDef external fill:#f1f5f9,stroke:#334155,color:#0f172a

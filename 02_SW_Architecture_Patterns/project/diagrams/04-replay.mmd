@@ -1,0 +1,24 @@
+%% Translated from 04-replay.excalidraw; preserve semantic IDs and relationships.
+flowchart TB
+    AUD["Authorized auditor<br/>approved purpose + scope"]:::external
+    CTRL["Replay control<br/>audit run + enforce quota"]:::service
+    INPUT["Evidence archive<br/>verify manifest + hashes"]:::store
+    ART["Versioned model +<br/>feature snapshot + policy"]:::store
+    TOPIC["replay.&lt;run&gt;.transactions<br/>isolated Kafka topics"]:::event
+    WORK["Replay scoring workers<br/>separate workload pool"]:::service
+    OUT["Replay results + report<br/>separate namespace"]:::store
+    REST["Recovery staging<br/>restore + reconcile"]:::service
+    LIVE["Live processing<br/>controlled redrive only"]:::external
+    AUD -->|"request run"| CTRL
+    CTRL -->|"select receipt range"| INPUT
+    INPUT -->|"original IDs + run ID"| TOPIC
+    ART -->|"pin original or new version"| WORK
+    TOPIC -->|"replay consumer group"| WORK
+    WORK -->|"never emit live alerts"| OUT
+    OUT -->|"auditable comparison"| AUD
+    INPUT -->|"disaster recovery input"| REST
+    REST -->|"approved reconciliation / fencing"| LIVE
+    classDef service fill:#dbeafe,stroke:#334155,color:#0f172a
+    classDef store fill:#dcfce7,stroke:#334155,color:#0f172a
+    classDef event fill:#fef3c7,stroke:#334155,color:#0f172a
+    classDef external fill:#f1f5f9,stroke:#334155,color:#0f172a

@@ -1,0 +1,37 @@
+%% Translated from 02-events.excalidraw; preserve semantic IDs and relationships.
+flowchart TB
+    ING["Ingestion outbox"]:::service
+    E1["transaction.received.v1"]:::event
+    SCORE["Scoring workers<br/>+ decision outbox"]:::service
+    E2["transaction.scored.v1"]:::event
+    CASE["Case service<br/>+ case outbox"]:::service
+    E3["fraud.alert.created.v1"]:::event
+    BFF["Analyst BFF<br/>live updates"]:::service
+    E4["case.updated.v1"]:::event
+    E5["processing.failed.v1"]:::event
+    OPS["Operations + quarantine<br/>manual redrive"]:::service
+    CTRL["Model control<br/>+ activation outbox"]:::service
+    E6["model.activated.v1"]:::event
+    ARCH["Evidence archiver<br/>all six event types"]:::store
+    ING -->|"receipt committed"| E1
+    E1 -->|"score once per analysis ID"| SCORE
+    SCORE -->|"decision committed"| E2
+    E2 -->|"evaluate threshold"| CASE
+    CASE -->|"high-risk case created"| E3
+    E3 -->|"notify live sessions"| BFF
+    CASE -->|"analyst change committed"| E4
+    E4 -->|"refresh case view"| BFF
+    SCORE -->|"bounded retries exhausted"| E5
+    E5 -->|"investigate and redrive"| OPS
+    CTRL -->|"approved version active"| E6
+    E6 -->|"stage / pin model"| SCORE
+    E1 -->|"archive"| ARCH
+    E2 -->|"archive"| ARCH
+    E3 -->|"archive"| ARCH
+    E4 -->|"archive"| ARCH
+    E5 -->|"archive"| ARCH
+    E6 -->|"archive"| ARCH
+    classDef service fill:#dbeafe,stroke:#334155,color:#0f172a
+    classDef store fill:#dcfce7,stroke:#334155,color:#0f172a
+    classDef event fill:#fef3c7,stroke:#334155,color:#0f172a
+    classDef external fill:#f1f5f9,stroke:#334155,color:#0f172a
