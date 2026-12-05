@@ -1646,10 +1646,10 @@ Further reading:
 - **EDA:** Decouple publishers from subscribers so components communicate through events and process them independently.
   - Managed event services simplify messaging, support scaling consumers according to event load, and provide resilient infrastructure.
 - **Three Twelve-Factor examples:**
-  - **Factor 3 — Config:** Supply configuration through the environment so the same code and container build can be deployed across environments with different settings.
-  - **Factor 6 — Processes:** Run stateless processes, keeping persistent data in backing services rather than individual instances.
+  - **Factor 3 -- Config:** Supply configuration through the environment so the same code and container build can be deployed across environments with different settings.
+  - **Factor 6 -- Processes:** Run stateless processes, keeping persistent data in backing services rather than individual instances.
     - Any healthy, initialized replica can handle requests, supporting horizontal scaling and replacement without relying on instance-local state.
-  - **Factor 7 — Port Binding:** Expose the service through its own listening port, supporting portable container deployment and routing without depending on an externally installed application web server.
+  - **Factor 7 -- Port Binding:** Expose the service through its own listening port, supporting portable container deployment and routing without depending on an externally installed application web server.
 
 ![Microservices and Cloud](./assets/microservices_cloud.png)
 
@@ -1767,10 +1767,10 @@ Additional material: [Implementing Health Checks in Kubernetes](https://kubernet
   - **Media Upload Service:** Uploads and stores shared images, videos, and files.
   - Services primarily use EDA (Event-Driven Architecture) through a high-throughput broker for work such as history persistence and notifications.
   - Critical interactions may remain synchronous API (Application Programming Interface) calls, such as Presence querying authentication.
-- **Task 1 — Protect Routing-to-Notification interactions.** Choose two patterns: retry with exponential backoff, circuit breaker, or fallback.
+- **Task 1 -- Protect Routing-to-Notification interactions.** Choose two patterns: retry with exponential backoff, circuit breaker, or fallback.
   - For each, explain its behavior in this interaction, the failures it addresses, and where it belongs, such as the routing client's library or a service mesh.
   - Show how temporary problems can be handled without degrading the overall messaging experience.
-- **Task 2 — Automate instance recovery.** Define liveness and readiness probes separately for Routing and Chat History.
+- **Task 2 -- Automate instance recovery.** Define liveness and readiness probes separately for Routing and Chat History.
   - **Liveness:** Specify an instance-local failure that warrants restarting the process.
   - **Readiness:** Specify what must be initialized and available before accepting traffic; explain why the two services need different checks.
   - Relate the probes to platform-managed lifecycle and traffic routing.
@@ -1819,13 +1819,13 @@ Additional material: [Implementing Health Checks in Kubernetes](https://kubernet
 ### Exercise: Cost-Efficiency in the Cloud
 
 - **Goal:** Adapt a photo-sharing application's background image-processing service as business needs change, maintaining cost-efficiency through successive deployment and resource-allocation decisions.
-- **Phase 1 — Predictable container workload:** After one month, five instances are consistently needed, with occasional predictable spikes handled by autoscaling, but compute costs exceed expectations.
+- **Phase 1 -- Predictable container workload:** After one month, five instances are consistently needed, with occasional predictable spikes handled by autoscaling, but compute costs exceed expectations.
   - **Task:** Explain the on-demand cost, recommend a cheaper baseline strategy, and discuss commitment trade-offs.
   - **Solution:** Reserve or commit to baseline compute usage instead of paying a flexibility premium for capacity needed continuously.
     - Commit to all five instances only if confidence in sustained demand is high; a smaller commitment reduces exposure, while spikes can use on-demand capacity.
     - Payment obligations continue for the fixed term even if usage falls.
     - Changes in required CPU (Central Processing Unit), memory, or I/O (Input/Output) capacity may not fit the commitment; flexibility depends on the selected offering.
-- **Phase 2 — Intermittent event-driven workload:** Months later, a business pivot makes processing less central to the product and driven by infrequent, unpredictable uploads.
+- **Phase 2 -- Intermittent event-driven workload:** Months later, a business pivot makes processing less central to the product and driven by infrequent, unpredictable uploads.
   - **Task:** Explain why reserved capacity now wastes money, design a FaaS (Function as a Service) and queue-based alternative, and compare its costs and resilience.
   - **Flow:** The frontend uploads an image to cloud blob storage; an upload event creates a queued job; a function processes the image, stores the result, and makes it available.
     - The provided image simplifies this to a storage-triggered function and omits the queue required by the task.
@@ -1877,10 +1877,10 @@ Additional material: [Implementing Health Checks in Kubernetes](https://kubernet
 ### Exercise: Data-Centric Architectures
 
 - **Scenario:** A logistics company needs two separate data systems. Select streaming or batch for each and justify the choice using its latency, volume, and processing schedule.
-- **System 1 — Live delivery updates:** Ingest GPS (Global Positioning System) readings from trucks to show customers current locations and ETAs (Estimated Times of Arrival).
+- **System 1 -- Live delivery updates:** Ingest GPS (Global Positioning System) readings from trucks to show customers current locations and ETAs (Estimated Times of Arrival).
   - **Choose streaming** when updates must be immediate: Process the lightweight readings continuously and feed location-dependent services as events arrive.
   - If the business accepts updates every 10 seconds or longer, short-interval batches may suffice; the acceptable delay, rather than the label "real time," determines the design.
-- **System 2 — Historical analysis:** Process terabytes of delivery records at month-end for route-optimization reports and vehicle-maintenance planning.
+- **System 2 -- Historical analysis:** Process terabytes of delivery records at month-end for route-optimization reports and vehicle-maintenance planning.
   - **Choose batch:** The workload is large and periodic, with no requirement to recompute results continuously.
   - Allocate compute for the processing window, including additional resources for unusually large inputs.
   - Tune efficiency through:
@@ -2123,9 +2123,103 @@ ingest >> analyze >> report
 
 ### Exercise: ML and AI Architecture Patterns
 
+- **Scenario:** Build an AI (Artificial Intelligence) travel assistant around an LLM (Large Language Model).
+  - Integrate a traditional ML (Machine Learning) model for hotel-review sentiment analysis.
+  - Use a regularly updated database of flight schedules, hotel availability, and pricing to support current, personalized recommendations.
+- **Exercise:** Explain how the assistant invokes the sentiment model, retrieves travel knowledge, and coordinates a request for a well-reviewed Paris hotel and a flight from London.
+- **Solution -- expose the sentiment model as a tool:** For "Show me hotels in Paris with good reviews," the agent:
+  - Identifies the need for hotel search and sentiment filtering.
+  - Calls the hotel-search API (Application Programming Interface) to retrieve Paris hotels and recent reviews.
+  - Passes review text to the sentiment-analysis tool, which returns scores for each hotel.
+  - Filters and ranks hotels to prioritize positive sentiment, then presents recommendations with sentiment-informed descriptions.
+- **Solution -- use RAG (Retrieval-Augmented Generation) for travel knowledge:** Airline and hotel policies may be absent from training data and difficult to locate and parse during a request.
+  - Maintain a vector store containing flight and hotel information, policy documents, and government-agency recommendations.
+  - Run a vector-similarity search for the user query, retrieve relevant information, and inject it into the LLM's context before generating the response.
+  - Freshness depends on updating the underlying sources and index; retrieval does not guarantee accuracy or real-time booking availability.
+- **Solution -- orchestrate an agentic flow:** For "Find me a hotel with good reviews in Paris and a flight from London," the agent:
+  - Splits the request into hotel recommendations in Paris and flights from London to Paris, selecting the appropriate tools.
+  - Runs independent hotel and flight searches in parallel.
+  - Applies sentiment analysis after retrieving hotel reviews.
+  - Combines both result streams into hotel and flight recommendations, using retrieved travel knowledge where relevant.
+  - Can optionally offer booking through additional hotel and flight booking tools.
+
+![Models as Tools](./assets/models_as_tools.png)
+
+![RAG: Motivation and Solution](./assets/rag_motivation_solution.png)
+
+![Agentic Workflow Example](./assets/agentic_workflow_example.png)
+
 ### ML and AI Observability
 
+- **Purpose:** ML (Machine Learning) and AI (Artificial Intelligence) observability checks whether models still make useful decisions alongside service health.
+  - An e-commerce recommendation service can have low latency and almost no errors while users ignore its suggestions because products, trends, and customer behavior have changed.
+- **Detect drift:** Compare production inputs with training distributions and predictions with observed outcomes.
+  - **Data drift:** Input distributions change, such as a larger share of new users or previously unseen locations.
+  - **Feature changes:** Input meaning or structure changes, such as altered event logging or a price field containing colors. The lesson calls this “feature drift”; terminology can overlap with data drift.
+  - Monitor feature distributions, prediction confidence, and statistical drift measures to surface changes before accuracy visibly declines.
+  - Navigation examples include road closures, expanded transit systems, improved GPS (Global Positioning System) accuracy, and traffic patterns that differ from historical data.
+- **Instrument the data path:** Input → lightweight validator → model → logger → persistent storage or observability platform.
+  - Validators catch malformed or unexpected features and can also log inputs.
+  - Record representative inputs, predictions, and eventual outcomes to investigate trends, such as doubled new-user traffic or poor recommendation coverage for new product categories.
+- **Apply the familiar observability signals to model behavior:**
+  - **Metrics:** Accuracy, latency, throughput, confidence, and drift indicators. Examples in the lesson include Prometheus, Datadog, and Amazon CloudWatch.
+  - **Logs:** Feature samples, predictions, and outcomes. Examples include Google Cloud Logging and Azure Monitor.
+  - **Traces:** Follow a request through preprocessing, prediction, and postprocessing, including multiple models across services, to locate failures. Examples include OpenTelemetry, Jaeger, and AWS X-Ray.
+- **Close the improvement loop:** A drift threshold can trigger orchestration to collect recent data, retrain, validate, and redeploy a model.
+  - Experiment and dataset tracking: Weights & Biases and Comet track experiments, datasets, and performance over time.
+  - Production monitoring: Arize AI and WhyLabs are examples for monitoring feature distributions, drift, and prediction anomalies.
+  - Managed examples: Vertex AI Model Monitoring, SageMaker Model Monitor, and Azure Machine Learning monitoring can form part of monitoring and retraining pipelines; automation requires the appropriate pipeline integration.
+- **Extend observability to LLMs (Large Language Models) and agents:** Track multi-step workflows, retrieval, model calls, and tool use.
+  - **Metrics:** Completion quality, user feedback, token usage, cost per request, latency, and errors reveal system and business performance.
+  - **Logs:** Capture prompts, responses, retrieved context, and tool calls while filtering or redacting PII (Personally Identifiable Information).
+  - **Traces:** Connect prompt construction, retrieval, model invocation, tool execution, and response generation into one execution path to debug unexpected behavior.
+  - Evaluate response quality, hallucinations, bias, and safety flags, linking results to model versions and datasets.
+- **Tooling examples from the lesson:** Capabilities evolve, so choose tools against the workflow and signals required.
+  - OpenTelemetry can connect AI instrumentation with conventional microservice telemetry.
+  - Datadog, New Relic, and Grafana are conventional observability options discussed for inference latency, cost, and errors, including calls to providers such as OpenAI and Vertex AI.
+  - Weights & Biases, Comet, and Arize AI are discussed for prompt evaluation and model behavior analysis.
+  - LangSmith, Helicone, Langfuse, and PromptLayer specialize in LLM workflow visibility, such as prompt tracing, session inspection, retrievals, tool invocations, and per-call latency and cost.
+- **Support governance:** Auditable records of training data, outputs, and human interventions provide traceability and accountability alongside reliability.
+  - The slide references the EU (European Union) AI Act, the NIST (National Institute of Standards and Technology) AI Risk Management Framework, and DHS (Department of Homeland Security) AI safety guidance. Their obligations and applicability differ; the [NIST framework is voluntary](https://www.nist.gov/itl/ai-risk-management-framework/ai-risk-management-framework-faqs).
+  - Its reference to US Executive Order 14110 is historical: the order was [revoked on January 20, 2025](https://www.govinfo.gov/content/pkg/CDOC-119hdoc28/html/CDOC-119hdoc28.htm).
+
+![Model Drift](./assets/model_drift.png)
+
+![Tracking](./assets/tracking.png)
+
+![Observability](./assets/observability.png)
+
+![Proactive Re-Training](./assets/proactive_retraining.png)
+
+![Observability for LLMs](./assets/observability_llms.png)
+
+![AI Observability and Governance](./assets/ai_observability_and_governance.png)
+
 ### Exercise: ML and AI Observability
+
+- **Scenario:** A ride-sharing company's ML (Machine Learning) model predicts ETA (Estimated Time of Arrival). Six months after deployment, its predictions have become less accurate.
+  - Explain the likely cause and useful metrics, design monitoring and alerts for the responsible teams, and describe tracing for one prediction request.
+- **Solution — investigate data drift:** Production conditions may have changed since training.
+  - Infrastructure: New roads, closures, bypasses, and disruptions such as disasters.
+  - Behavior and traffic: Shifting driver behavior, traffic volumes from particular locations, and increases or decreases in user numbers available for identifying trends.
+  - Time: Seasonal changes and daylight-saving transitions.
+  - Data quality: Better or worse mobile connectivity and GPS (Global Positioning System) coverage.
+- **Solution — monitor and alert:**
+  - Statistically compare incoming feature distributions with the training baseline. Choose comparison methods appropriate to the data.
+  - Examine shorter time windows to reveal patterns such as bias at particular times of day.
+  - Compare predicted travel times with measured trip durations to track prediction error directly.
+  - Alert when prediction quality falls below expectations, drift becomes significant, or latency exceeds a threshold.
+  - Notify the responsible data engineering and data science teams so they can investigate data changes and model performance.
+- **Solution — trace an individual request:** Follow the complete execution path to locate the source of an inaccurate prediction, using concrete examples alongside aggregate trends.
+  - The user app sends start and end locations to the API (Application Programming Interface) gateway.
+  - The route-planning service calculates a path using map data.
+  - The traffic-prediction service analyzes current conditions, while the historical-data service retrieves similar trip patterns. The diagram shows these as separate branches feeding the ETA model.
+  - The ETA model combines the inputs to predict travel time.
+  - Response aggregation formats the ETA and confidence interval, returning the result through the gateway to the app.
+
+![Monitoring Methods](./assets/monitoring_methods.png)
+
+![Request Diagram](./assets/request_diagram.png)
 
 ## Distributed Architecture Patterns
 
